@@ -1171,8 +1171,8 @@ function ControlePontoEspelhoConteudo() {
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Dias pagos</p><p className="text-xl font-bold text-green-500">{paidDays.length}</p></div>
                 <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Dias pendentes</p><p className="text-xl font-bold text-amber-500">{payableRows.length - paidDays.length}</p></div>
-                <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Já pago</p><p className="text-xl font-bold text-green-500">{formatMoney(paidAmount)}</p></div>
-                <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Pendente</p><p className="text-xl font-bold text-amber-500">{formatMoney(pendingFinancial.totalBruto)}</p></div>
+                <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Valor a pagar pelos dias marcados</p><p className="text-xl font-bold text-green-500">{formatMoney(paidAmount)}</p></div>
+                <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Saldo dos dias desmarcados</p><p className="text-xl font-bold text-amber-500">{formatMoney(pendingFinancial.totalBruto)}</p></div>
               </div>
               {isGestor && <div className="flex flex-wrap gap-2"><Button size="sm" disabled={paymentSaving || payableRows.length === 0} onClick={() => void setAllPayableDays(true)}>Marcar mês trabalhado como pago</Button><Button size="sm" variant="outline" disabled={paymentSaving || paidDays.length === 0} onClick={() => void setAllPayableDays(false)}>Reabrir pagamentos do mês</Button></div>}
             </CardContent>
