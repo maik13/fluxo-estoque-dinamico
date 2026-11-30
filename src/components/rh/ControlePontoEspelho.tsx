@@ -648,22 +648,6 @@ function ControlePontoEspelhoConteudo() {
     !row.summary.incomplete && row.summary.workedMinutes > 0
   )), [dayRows]);
   const paidAmount = useMemo(() => paidDays.reduce((total, item) => total + Number(item.valor_total || 0), 0), [paidDays]);
-  const pendingExpectedMinutes = useMemo(() => dayRows.reduce((total, row) => {
-    if (paidDates.has(row.dateStr) || row.beforeAdmission || row.isSunday || row.isHoliday) return total;
-    return total + Math.max(0, row.expectedMinutes || 0);
-  }, 0), [dayRows, paidDates]);
-  const pendingFinancial = useMemo(() => calculateFinancialValues({
-    contractType: colaboradorData?.tipo_contrato,
-    contractValue: colaboradorData?.valor_contrato,
-    salary: colaboradorData?.salario,
-    days: dayRows.filter((row) => !paidDates.has(row.dateStr)).map((row) => ({
-      ...row.summary, isSunday: row.isSunday, isHoliday: row.isHoliday,
-    })),
-    expectedMonthMinutes,
-    overtimeGeneratesValue: colaboradorData?.hora_extra_gera_valor !== false,
-    basePaymentRatio: expectedMonthMinutes > 0 ? pendingExpectedMinutes / expectedMonthMinutes : 0,
-  }), [colaboradorData, dayRows, expectedMonthMinutes, paidDates, pendingExpectedMinutes]);
-
   const setDayPaid = async (row: DayRow, checked: boolean) => {
     if (!selectedColaborador || paymentSaving) return;
     setPaymentSaving(true);
@@ -1172,7 +1156,7 @@ function ControlePontoEspelhoConteudo() {
                 <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Dias pagos</p><p className="text-xl font-bold text-green-500">{paidDays.length}</p></div>
                 <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Dias pendentes</p><p className="text-xl font-bold text-amber-500">{payableRows.length - paidDays.length}</p></div>
                 <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Já pago</p><p className="text-xl font-bold text-green-500">{formatMoney(paidAmount)}</p></div>
-                <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Pendente</p><p className="text-xl font-bold text-amber-500">{formatMoney(pendingFinancial.totalBruto)}</p></div>
+                <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Total a pagar pelos dias marcados</p><p className="text-xl font-bold text-primary">{formatMoney(financial.totalBruto)}</p></div>
               </div>
               {isGestor && <div className="flex flex-wrap gap-2"><Button size="sm" disabled={paymentSaving || payableRows.length === 0} onClick={() => void setAllPayableDays(true)}>Marcar mês trabalhado como pago</Button><Button size="sm" variant="outline" disabled={paymentSaving || paidDays.length === 0} onClick={() => void setAllPayableDays(false)}>Reabrir pagamentos do mês</Button></div>}
             </CardContent>
