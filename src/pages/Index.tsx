@@ -19,7 +19,7 @@ import ControlePontoEspelho from '@/components/rh/ControlePontoEspelho';
 import RHInformacoes from '@/components/rh/RHInformacoes';
 import { AprovacoesPontoTab, RegistrosPontoTab } from '@/components/rh/ControlePontoAbas';
 import { PrimeiroAcessoSenha } from '@/components/auth/PrimeiroAcessoSenha';
-import { Package, LogOut, BarChart3, FileSpreadsheet, Loader2 } from 'lucide-react';
+import { Package, LogOut, BarChart3, FileSpreadsheet, Loader2, Factory } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -186,7 +186,10 @@ const Index = () => {
                     backgroundClip: 'text',
                   }}
                 >
-                  🏭 Almoxarifado
+                  <span className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 align-middle text-primary shadow-[inset_0_1px_0_hsl(var(--primary)/0.2)]">
+                    <Factory className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                  </span>
+                  Almoxarifado
                 </h1>
                 <p className="text-xs text-muted-foreground hidden sm:block">Sistema de gestão de materiais</p>
               </div>

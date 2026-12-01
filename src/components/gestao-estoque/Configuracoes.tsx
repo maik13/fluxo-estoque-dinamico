@@ -2050,7 +2050,8 @@ export const Configuracoes = ({ onConfigChange, modoPagina = false, somenteSolic
                         </div>
                         
                         <Button variant="outline" size="sm" onClick={handleImprimirLista} disabled={itensFiltrados.length === 0}>
-                          🖨️ Imprimir Lista
+                          <Printer className="h-4 w-4" />
+                          Imprimir lista
                         </Button>
                       </div>
 
@@ -2176,7 +2177,12 @@ export const Configuracoes = ({ onConfigChange, modoPagina = false, somenteSolic
       </DialogTrigger>
       <DialogContent className="max-w-[95vw] max-h-[90vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
-          <DialogTitle>⚙️ Configurações do Sistema</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Settings className="h-4 w-4" aria-hidden="true" />
+            </span>
+            Configurações do sistema
+          </DialogTitle>
         </DialogHeader>
         {conteudoConfiguracoes}
       </DialogContent>

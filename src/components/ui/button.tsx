@@ -8,8 +8,8 @@ const buttonVariants = cva(
   // Base — common to all variants
   [
     "inline-flex items-center justify-center gap-2 whitespace-nowrap",
-    "rounded-lg text-sm font-semibold tracking-wide",
-    "transition-all duration-200 ease-out",
+    "rounded-xl text-sm font-semibold tracking-wide",
+    "transition-[color,background-color,border-color,box-shadow,transform] duration-200 ease-out",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
     "disabled:pointer-events-none disabled:opacity-40",
     "active:scale-95",
@@ -51,8 +51,8 @@ const buttonVariants = cva(
 
         // ── Ghost ──
         ghost: [
-          "bg-transparent text-[hsl(var(--muted-foreground))]",
-          "hover:bg-[hsl(var(--muted))] hover:text-foreground",
+          "border border-transparent bg-transparent text-[hsl(var(--muted-foreground))]",
+          "hover:border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))] hover:text-foreground hover:shadow-sm",
         ].join(" "),
 
         // ── Link ──
@@ -91,8 +91,8 @@ const buttonVariants = cva(
         sm:      "h-8 rounded-md px-3 text-xs",
         lg:      "h-12 rounded-xl px-8 text-base",
         xl:      "h-14 rounded-xl px-10 text-base",
-        icon:    "h-10 w-10",
-        "icon-sm": "h-8 w-8",
+        icon:    "h-10 w-10 rounded-xl p-0 [&_svg]:size-[18px]",
+        "icon-sm": "h-8 w-8 rounded-lg p-0 [&_svg]:size-4",
       },
     },
     defaultVariants: {
