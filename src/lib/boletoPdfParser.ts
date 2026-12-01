@@ -70,17 +70,23 @@ const limparEntidade = (valor: string | null) => {
     .replace(/^(?:cpf\/?cnpj|ag[eê]ncia\s*\/?\s*c[oó]digo).*$/i, '')
     .replace(/\s+(?:cpf\/?cnpj|data\s+do\s+documento|pagador|vencimento|nosso\s+n[úu]mero)\b.*$/i, '')
     .replace(/\s+\d{2}\.\d{3}\.\d{3}[/-]\d{4}[/-]\d{2}\b.*$/, '')
+    .replace(/\bnfse\s*:?\b/gi, '')
+    .replace(/\b\d[\d./-]*\b/g, '')
+    .replace(/\s{2,}/g, ' ')
     .trim();
-  return limpo.length >= 3 ? limpo.slice(0, 300) : null;
+  return /[a-zà-ÿ]{3}/i.test(limpo) ? limpo.slice(0, 300) : null;
 };
 
 const extrairFornecedor = (linhas: string[]) => {
   for (let indice = 0; indice < linhas.length; indice += 1) {
     const linha = linhas[indice];
     if (!/\bbenefici[aá]rio\b|\bcedente\b/i.test(linha) || /c[oó]digo\s+benefici[aá]rio|responsabilidade\s+do\s+benefici[aá]rio/i.test(linha)) continue;
-    const naMesmaLinha = textoAposRotulo([linha], /(?:benefici[aá]rio|cedente)\s*[:\-]?/i);
-    const candidato = limparEntidade(naMesmaLinha) ?? limparEntidade(linhas[indice + 1] ?? null);
-    if (candidato) return candidato;
+    const naMesmaLinha = limparEntidade(textoAposRotulo([linha], /(?:benefici[aá]rio|cedente)\s*[:\-]?/i));
+    if (naMesmaLinha) return naMesmaLinha;
+    for (let proxima = indice + 1; proxima < Math.min(linhas.length, indice + 4); proxima += 1) {
+      const candidato = limparEntidade(linhas[proxima]);
+      if (candidato) return candidato;
+    }
   }
   return null;
 };
@@ -89,9 +95,23 @@ const extrairPagador = (linhas: string[]) => {
   for (let indice = 0; indice < linhas.length; indice += 1) {
     const linha = linhas[indice];
     if (!/\bpagador\b/i.test(linha) || /recibo\s+(?:do|de)\s+pagador/i.test(linha)) continue;
-    const valor = limparEntidade(textoAposRotulo([linha], /\bpagador\b\s*[:\-]?/i))
-      ?? limparEntidade(linhas[indice + 1] ?? null);
-    if (valor) return valor;
+    const naMesmaLinha = limparEntidade(textoAposRotulo([linha], /\bpagador\b\s*[:\-]?/i));
+    if (naMesmaLinha) return naMesmaLinha;
+    for (let proxima = indice + 1; proxima < Math.min(linhas.length, indice + 4); proxima += 1) {
+      const valor = limparEntidade(linhas[proxima]);
+      if (valor) return valor;
+    }
+  }
+  return null;
+};
+
+const entidadeProximaAoDocumento = (linhas: string[], documento: string | null) => {
+  if (!documento) return null;
+  const indice = linhas.findIndex((linha) => linha.replace(/\D/g, '').includes(documento));
+  if (indice < 0) return null;
+  for (const linha of [linhas[indice], linhas[indice - 1], linhas[indice + 1]]) {
+    const entidade = limparEntidade(linha ?? null);
+    if (entidade && !/^(?:data|ag[eê]ncia|c[oó]digo|esp[eé]cie|quantidade|valor)/i.test(entidade)) return entidade;
   }
   return null;
 };
@@ -133,14 +153,15 @@ export const parseBoletoTexto = (textoOriginal: string): BoletoExtraido => {
   const linhas = linhasDoTexto(textoOriginal);
   const texto = normalizarEspacos(textoOriginal);
   const linha_digitavel = extrairLinhaDigitavel(textoOriginal);
-  const fornecedor = extrairFornecedor(linhas);
+  const fornecedorEncontrado = extrairFornecedor(linhas);
   const rotuloFornecedorIndice = linhas.findIndex((linha) => /\bbenefici[aá]rio\b|\bcedente\b/i.test(linha) && !/c[oó]digo\s+benefici[aá]rio|responsabilidade\s+do\s+benefici[aá]rio/i.test(linha));
-  const fornecedorIndice = fornecedor ? linhas.findIndex((linha) => linha.toLocaleLowerCase('pt-BR').includes(fornecedor.toLocaleLowerCase('pt-BR'))) : -1;
+  const fornecedorIndice = fornecedorEncontrado ? linhas.findIndex((linha) => linha.toLocaleLowerCase('pt-BR').includes(fornecedorEncontrado.toLocaleLowerCase('pt-BR'))) : -1;
   const contextoFornecedor = fornecedorIndice >= 0 ? linhas.slice(fornecedorIndice, fornecedorIndice + 3).join(' ') : texto;
   const contextoDoBeneficiario = rotuloFornecedorIndice >= 0 ? linhas.slice(rotuloFornecedorIndice, rotuloFornecedorIndice + 4).join(' ') : contextoFornecedor;
   const documento = contextoDoBeneficiario.match(/\b\d{2}\.\d{3}\.\d{3}[/-]\d{4}[/-]\d{2}\b/)?.[0]?.replace(/\D/g, '')
     || contextoFornecedor.match(/(?:CNPJ|CPF)\s*[:\-]?\s*([\d./-]{11,18})/i)?.[1]?.replace(/\D/g, '')
     || null;
+  const fornecedor = fornecedorEncontrado ?? entidadeProximaAoDocumento(linhas, documento);
   const banco = texto.match(/\b(banco\s+(?:do\s+)?[a-zà-ÿ ]{2,80})\b/i)?.[1]?.trim() || null;
   const valorTexto = procurarDepoisDoRotulo(linhas, /(?:\(=\)\s*)?valor\s+do\s+documento|total\s+a\s+pagar/i, /R?\$?\s*[\d.]+,\d{2}/);
   const vencimentoTexto = procurarDepoisDoRotulo(linhas, /(?:data\s+de\s+)?vencimento/i, /\d{1,2}[/-]\d{1,2}[/-]\d{4}/);
