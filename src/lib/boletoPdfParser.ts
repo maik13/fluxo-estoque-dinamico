@@ -10,6 +10,7 @@ export type BoletoExtraido = {
   linha_digitavel: LinhaDigitavelLida | null;
   numero_documento: string | null;
   nosso_numero: string | null;
+  pagador: string | null;
   camposNaoIdentificados: string[];
 };
 
@@ -30,46 +31,123 @@ const moedaBr = (texto: string | undefined) => {
   return Number.isFinite(valor) && valor > 0 ? valor : null;
 };
 
-const depoisDoRotulo = (texto: string, rotulo: RegExp) => {
-  const match = texto.match(rotulo);
-  return match ? normalizarEspacos(match[1]).slice(0, 300) || null : null;
+const linhasDoTexto = (texto: string) => texto
+  .split(/\r?\n/)
+  .map(normalizarEspacos)
+  .filter(Boolean);
+
+const procurarDepoisDoRotulo = (linhas: string[], rotulo: RegExp, padrao: RegExp) => {
+  for (let indice = 0; indice < linhas.length; indice += 1) {
+    const linha = linhas[indice];
+    const inicio = linha.match(rotulo);
+    if (!inicio) continue;
+    const trecho = linha.slice((inicio.index ?? 0) + inicio[0].length);
+    const naMesmaLinha = trecho.match(padrao)?.[0];
+    if (naMesmaLinha) return naMesmaLinha;
+    for (let proxima = indice + 1; proxima < Math.min(linhas.length, indice + 4); proxima += 1) {
+      const encontrada = linhas[proxima].match(padrao)?.[0];
+      if (encontrada) return encontrada;
+    }
+  }
+  return null;
 };
 
-/**
- * Extrai somente dados explicitamente presentes no texto já obtido do PDF/OCR.
- * Não tenta adivinhar o beneficiário e não escolhe um dos ciclos do fator.
- */
-export const parseBoletoTexto = (textoOriginal: string): BoletoExtraido => {
-  const texto = normalizarEspacos(textoOriginal);
-  const sequencias = texto.match(/(?:\d[ .-]?){47,95}/g) || [];
-  let linhaDigitavel: LinhaDigitavelLida | null = null;
-  for (const sequencia of sequencias) {
+const textoAposRotulo = (linhas: string[], rotulo: RegExp, limite = 3) => {
+  for (let indice = 0; indice < linhas.length; indice += 1) {
+    const linha = linhas[indice];
+    const inicio = linha.match(rotulo);
+    if (!inicio) continue;
+    const resto = normalizarEspacos(linha.slice((inicio.index ?? 0) + inicio[0].length));
+    if (resto) return resto;
+    return linhas.slice(indice + 1, indice + 1 + limite).join(' ');
+  }
+  return null;
+};
+
+const limparEntidade = (valor: string | null) => {
+  if (!valor) return null;
+  const limpo = valor
+    .replace(/^(?:cpf\/?cnpj|ag[eê]ncia\s*\/?\s*c[oó]digo).*$/i, '')
+    .replace(/\s+(?:cpf\/?cnpj|data\s+do\s+documento|pagador|vencimento|nosso\s+n[úu]mero)\b.*$/i, '')
+    .replace(/\s+\d{2}\.\d{3}\.\d{3}[/-]\d{4}[/-]\d{2}\b.*$/, '')
+    .trim();
+  return limpo.length >= 3 ? limpo.slice(0, 300) : null;
+};
+
+const extrairFornecedor = (linhas: string[]) => {
+  for (let indice = 0; indice < linhas.length; indice += 1) {
+    const linha = linhas[indice];
+    if (!/\bbenefici[aá]rio\b|\bcedente\b/i.test(linha) || /c[oó]digo\s+benefici[aá]rio/i.test(linha)) continue;
+    const naMesmaLinha = textoAposRotulo([linha], /(?:benefici[aá]rio|cedente)\s*[:\-]?/i);
+    const candidato = limparEntidade(naMesmaLinha) ?? limparEntidade(linhas[indice + 1] ?? null);
+    if (candidato) return candidato;
+  }
+  return null;
+};
+
+const extrairPagador = (linhas: string[]) => limparEntidade(
+  textoAposRotulo(linhas, /\bpagador\b\s*[:\-]?/i),
+);
+
+const extrairLinhaDigitavel = (texto: string) => {
+  const candidatas = [
+    ...(texto.match(/\d{5}[.\s]?\d{5}\s+\d{5}[.\s]?\d{6}\s+\d{5}[.\s]?\d{6}\s+\d\s+\d{14}/g) ?? []),
+    ...(texto.match(/(?:\d[ .-]?){47,95}/g) ?? []),
+  ];
+
+  for (const candidata of candidatas) {
     try {
-      linhaDigitavel = lerLinhaDigitavel(sequencia);
-      break;
+      return lerLinhaDigitavel(candidata);
     } catch {
       // Uma sequência numérica longa pode ser CNPJ, código interno ou OCR ruim.
     }
   }
+  return null;
+};
 
-  const fornecedor = depoisDoRotulo(texto, /(?:benefici[aá]rio|cedente|sacado\s+benefici[aá]rio)\s*[:\-]?\s*([^|]{2,160})/i);
-  const documento = texto.match(/(?:CNPJ|CPF)\s*[:\-]?\s*([\d./-]{11,18})/i)?.[1]?.replace(/\D/g, '') || null;
-  const banco = depoisDoRotulo(texto, /(?:banco|institui[cç][aã]o)\s*[:\-]?\s*([^|]{2,100})/i);
-  const valorTexto = texto.match(/(?:valor(?:\s+do\s+documento)?|total\s+a\s+pagar)\s*[:\-]?\s*(R?\$?\s*[\d.]+,\d{2})/i)?.[1];
-  const vencimentoTexto = texto.match(/(?:vencimento|data\s+de\s+vencimento)\s*[:\-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i)?.[1];
-  const emissaoTexto = texto.match(/(?:emiss[aã]o|data\s+do\s+documento)\s*[:\-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i)?.[1];
-  const numeroDocumento = depoisDoRotulo(texto, /(?:n[úu]mero\s+do\s+documento|documento)\s*[:\-]?\s*([^|]{1,80})/i);
-  const nossoNumero = depoisDoRotulo(texto, /nosso\s+n[úu]mero\s*[:\-]?\s*([^|]{1,80})/i);
-  const valor = moedaBr(valorTexto) ?? linhaDigitavel?.valor ?? null;
-  const vencimento = dataBr(vencimentoTexto);
+const extrairNumeroDocumento = (linhas: string[]) => {
+  for (let indice = 0; indice < linhas.length; indice += 1) {
+    if (!/\bn[º°o]\s*do\s+documento\b|\bn[úu]mero\s+do\s+documento\b/i.test(linhas[indice])) continue;
+    const naMesmaLinha = textoAposRotulo([linhas[indice]], /(?:n[º°o]\s*do\s+documento|n[úu]mero\s+do\s+documento)\s*[:\-]?/i);
+    if (naMesmaLinha && /\d/.test(naMesmaLinha)) return naMesmaLinha.slice(0, 80);
+    const proxima = linhas[indice + 1] ?? '';
+    const semDatas = proxima.replace(/^\d{1,2}[/-]\d{1,2}[/-]\d{4}\s+/, '').replace(/\s+\d{1,2}[/-]\d{1,2}[/-]\d{4}$/, '');
+    if (semDatas) return semDatas.slice(0, 80);
+  }
+  return null;
+};
+
+/** Extrai somente dados explicitamente presentes no texto já obtido do PDF/OCR. */
+export const parseBoletoTexto = (textoOriginal: string): BoletoExtraido => {
+  const linhas = linhasDoTexto(textoOriginal);
+  const texto = normalizarEspacos(textoOriginal);
+  const linha_digitavel = extrairLinhaDigitavel(textoOriginal);
+  const fornecedor = extrairFornecedor(linhas);
+  const rotuloFornecedorIndice = linhas.findIndex((linha) => /\bbenefici[aá]rio\b|\bcedente\b/i.test(linha) && !/c[oó]digo\s+benefici[aá]rio/i.test(linha));
+  const fornecedorIndice = fornecedor ? linhas.findIndex((linha) => linha.toLocaleLowerCase('pt-BR').includes(fornecedor.toLocaleLowerCase('pt-BR'))) : -1;
+  const contextoFornecedor = fornecedorIndice >= 0 ? linhas.slice(fornecedorIndice, fornecedorIndice + 3).join(' ') : texto;
+  const contextoDoBeneficiario = rotuloFornecedorIndice >= 0 ? linhas.slice(rotuloFornecedorIndice, rotuloFornecedorIndice + 4).join(' ') : contextoFornecedor;
+  const documento = contextoDoBeneficiario.match(/\b\d{2}\.\d{3}\.\d{3}[/-]\d{4}[/-]\d{2}\b/)?.[0]?.replace(/\D/g, '')
+    || contextoFornecedor.match(/(?:CNPJ|CPF)\s*[:\-]?\s*([\d./-]{11,18})/i)?.[1]?.replace(/\D/g, '')
+    || texto.match(/(?:benefici[aá]rio|cedente)[\s\S]{0,240}?(?:CNPJ|CPF)\s*[:\-]?\s*([\d./-]{11,18})/i)?.[1]?.replace(/\D/g, '')
+    || null;
+  const banco = texto.match(/\b(banco\s+(?:do\s+)?[a-zà-ÿ ]{2,80})\b/i)?.[1]?.trim() || null;
+  const valorTexto = procurarDepoisDoRotulo(linhas, /(?:\(=\)\s*)?valor\s+do\s+documento|total\s+a\s+pagar/i, /R?\$?\s*[\d.]+,\d{2}/);
+  const vencimentoTexto = procurarDepoisDoRotulo(linhas, /(?:data\s+de\s+)?vencimento/i, /\d{1,2}[/-]\d{1,2}[/-]\d{4}/);
+  const emissaoTexto = procurarDepoisDoRotulo(linhas, /(?:emiss[aã]o|data\s+do\s+documento)/i, /\d{1,2}[/-]\d{1,2}[/-]\d{4}/);
+  const numero_documento = extrairNumeroDocumento(linhas);
+  const nosso_numero = textoAposRotulo(linhas, /nosso\s+n[úu]mero\s*[:\-]?/i)?.slice(0, 80) || null;
+  const valor = moedaBr(valorTexto ?? undefined) ?? linha_digitavel?.valor ?? null;
+  const vencimento = dataBr(vencimentoTexto ?? undefined);
+  const pagador = extrairPagador(linhas);
 
   const camposNaoIdentificados = [
     !fornecedor && 'beneficiário', !documento && 'CNPJ/CPF', !banco && 'banco emissor', !valor && 'valor',
-    !vencimento && 'vencimento', !linhaDigitavel && 'linha digitável', !numeroDocumento && 'número do documento',
+    !vencimento && 'vencimento', !linha_digitavel && 'linha digitável', !numero_documento && 'número do documento', !pagador && 'pagador',
   ].filter(Boolean) as string[];
 
   return {
-    fornecedor, documento, banco, valor, vencimento, emissao: dataBr(emissaoTexto), linha_digitavel: linhaDigitavel,
-    numero_documento: numeroDocumento, nosso_numero: nossoNumero, camposNaoIdentificados,
+    fornecedor, documento, banco, valor, vencimento, emissao: dataBr(emissaoTexto ?? undefined), linha_digitavel,
+    numero_documento, nosso_numero, pagador, camposNaoIdentificados,
   };
 };
