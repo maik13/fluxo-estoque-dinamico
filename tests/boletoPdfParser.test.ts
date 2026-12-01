@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { parseBoletoTexto } from '@/lib/boletoPdfParser';
+
+describe('parseBoletoTexto', () => {
+  it('lê os campos de um boleto do Banco do Brasil com layout em colunas', () => {
+    const boleto = `BANCO DO BRASIL 001 - 9
+Local de Pagamento Vencimento
+PAGAVEL EM QUALQUER AGENCIA BANCARIA ATE O VENCIMENTO 07/12/2026
+Beneficiário CPF/CNPJ
+ESCOPLAN - ESCRITORIO CONTABIL PLANALTO S/S 78.199.130/0001-92
+Data do Documento N° do Documento Data de Processamento
+26/11/2026 9002970 NFSe: 2969 26/11/2026
+Nosso Número
+1431388000064123
+(=) Valor do Documento
+1.811,77
+Pagador
+BAMBUSA ARQUITETURA LTDA - CNPJ: 48.041.996/0001-00
+00190.00009 01431.388006 00064.123177 1 16530000181177`;
+
+    expect(parseBoletoTexto(boleto)).toMatchObject({
+      fornecedor: 'ESCOPLAN - ESCRITORIO CONTABIL PLANALTO S/S',
+      documento: '78199130000192',
+      pagador: 'BAMBUSA ARQUITETURA LTDA',
+      valor: 1811.77,
+      vencimento: '2026-12-07',
+      numero_documento: '9002970 NFSe: 2969',
+      nosso_numero: '1431388000064123',
+      linha_digitavel: { linha: '00190000090143138800600064123177116530000181177' },
+    });
+  });
+});
