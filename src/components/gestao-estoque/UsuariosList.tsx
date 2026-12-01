@@ -17,7 +17,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Edit, Search, ShieldCheck, UserCheck, UserX } from 'lucide-react';
+import { Edit, ReceiptText, Search, ShieldCheck, UserCheck, UserX } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useForm } from 'react-hook-form';
@@ -44,6 +45,20 @@ interface Profile {
   created_at: string;
 }
 
+interface BoletoAcesso {
+  visualizar: boolean;
+  editar: boolean;
+  vincular: boolean;
+  pagar: boolean;
+}
+
+const acessoBoletosVazio: BoletoAcesso = {
+  visualizar: false,
+  editar: false,
+  vincular: false,
+  pagar: false,
+};
+
 export const UsuariosList = () => {
   const { userProfile, permissoesDinamicas, hasPermission } = usePermissions();
   const [usuarios, setUsuarios] = useState<Profile[]>([]);
@@ -53,6 +68,11 @@ export const UsuariosList = () => {
   const [dialogAberto, setDialogAberto] = useState(false);
   const [usuarioPermissoes, setUsuarioPermissoes] = useState<Profile | null>(null);
   const [permissoesDialogAberto, setPermissoesDialogAberto] = useState(false);
+  const [usuarioBoletos, setUsuarioBoletos] = useState<Profile | null>(null);
+  const [boletosDialogAberto, setBoletosDialogAberto] = useState(false);
+  const [acessoBoletos, setAcessoBoletos] = useState<BoletoAcesso>(acessoBoletosVazio);
+  const [carregandoAcessoBoletos, setCarregandoAcessoBoletos] = useState(false);
+  const [salvandoAcessoBoletos, setSalvandoAcessoBoletos] = useState(false);
   const [perfisAcesso, setPerfisAcesso] = useState<{ tipo_usuario: string }[]>([]);
   const { toast } = useToast();
 
@@ -70,7 +90,7 @@ export const UsuariosList = () => {
     hasPermission('administracao.usuarios.ativar') ||
     permissoesDinamicas.pode_gerenciar_usuarios;
   const podeGerenciarPermissoes =
-    isAdmin || hasPermission('administracao.permissoes.gerenciar');
+    isAdmin || hasPermission('administracao.permissoes.gerenciar') || permissoesDinamicas.pode_gerenciar_usuarios;
 
   const form = useForm<UserEditInput>({
     resolver: zodResolver(userEditSchema),
@@ -172,6 +192,78 @@ export const UsuariosList = () => {
 
     setUsuarioPermissoes(usuario);
     setPermissoesDialogAberto(true);
+  };
+
+  const abrirAcessoBoletos = async (usuario: Profile) => {
+    if (!podeGerenciarPermissoes) {
+      toast({
+        title: 'Acesso negado',
+        description: 'Você não pode alterar os acessos de boletos.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setUsuarioBoletos(usuario);
+    setAcessoBoletos(acessoBoletosVazio);
+    setBoletosDialogAberto(true);
+    setCarregandoAcessoBoletos(true);
+
+    try {
+      const { data, error } = await (supabase as any).rpc('boletos_obter_acesso', {
+        p_user_id: usuario.user_id,
+      });
+      if (error) throw error;
+
+      const registro = Array.isArray(data) ? data[0] : data;
+      setAcessoBoletos({
+        visualizar: Boolean(registro?.visualizar),
+        editar: Boolean(registro?.editar),
+        vincular: Boolean(registro?.vincular),
+        pagar: Boolean(registro?.pagar),
+      });
+    } catch (error) {
+      console.error('Erro ao carregar acesso de boletos:', error);
+      toast({
+        title: 'Não foi possível carregar o acesso de boletos',
+        description: 'Tente novamente em alguns instantes.',
+        variant: 'destructive',
+      });
+    } finally {
+      setCarregandoAcessoBoletos(false);
+    }
+  };
+
+  const salvarAcessoBoletos = async () => {
+    if (!usuarioBoletos) return;
+
+    setSalvandoAcessoBoletos(true);
+    try {
+      const { error } = await (supabase as any).rpc('boletos_salvar_acesso', {
+        p_user_id: usuarioBoletos.user_id,
+        p_visualizar: acessoBoletos.visualizar,
+        p_editar: acessoBoletos.visualizar && acessoBoletos.editar,
+        p_vincular: acessoBoletos.visualizar && acessoBoletos.vincular,
+        p_pagar: acessoBoletos.visualizar && acessoBoletos.pagar,
+      });
+      if (error) throw error;
+
+      toast({
+        title: 'Acesso aos boletos atualizado',
+        description: `${usuarioBoletos.nome} recebeu as permissões definidas.`,
+      });
+      setBoletosDialogAberto(false);
+      setUsuarioBoletos(null);
+    } catch (error) {
+      console.error('Erro ao salvar acesso de boletos:', error);
+      toast({
+        title: 'Não foi possível salvar o acesso',
+        description: typeof (error as any)?.message === 'string' ? (error as any).message : 'Tente novamente.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSalvandoAcessoBoletos(false);
+    }
   };
 
   const fecharDialog = () => {
@@ -367,6 +459,18 @@ export const UsuariosList = () => {
                         <Button
                           variant="ghost"
                           size="sm"
+                          onClick={() => void abrirAcessoBoletos(usuario)}
+                          title="Configurar acesso à Gestão de Boletos"
+                          aria-label={`Configurar acesso aos boletos de ${usuario.nome}`}
+                        >
+                          <ReceiptText className="h-4 w-4 text-emerald-600" />
+                        </Button>
+                      )}
+
+                      {podeGerenciarPermissoes && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           onClick={() => abrirPermissoes(usuario)}
                           title="Configurar acessos deste usuário"
                           aria-label={`Configurar acessos de ${usuario.nome}`}
@@ -500,6 +604,98 @@ export const UsuariosList = () => {
           userType={usuarioPermissoes.tipo_usuario}
         />
       )}
+
+      <Dialog
+        open={boletosDialogAberto}
+        onOpenChange={(open) => {
+          setBoletosDialogAberto(open);
+          if (!open) setUsuarioBoletos(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ReceiptText className="h-5 w-5 text-emerald-600" />
+              Gestão de Boletos
+            </DialogTitle>
+            <DialogDescription>
+              {usuarioBoletos ? `Defina o que ${usuarioBoletos.nome} poderá fazer no módulo.` : 'Defina os acessos do módulo.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          {carregandoAcessoBoletos ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">Carregando permissões...</div>
+          ) : (
+            <div className="space-y-4 py-2">
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-4">
+                <Checkbox
+                  checked={acessoBoletos.visualizar}
+                  onCheckedChange={(checked) =>
+                    setAcessoBoletos((atual) => ({
+                      ...atual,
+                      visualizar: checked === true,
+                      editar: checked === true ? atual.editar : false,
+                      vincular: checked === true ? atual.vincular : false,
+                      pagar: checked === true ? atual.pagar : false,
+                    }))
+                  }
+                />
+                <span className="space-y-1">
+                  <span className="block font-medium">Visualizar boletos e documentos</span>
+                  <span className="block text-sm text-muted-foreground">Permite ver a lista, detalhes e os PDFs anexados.</span>
+                </span>
+              </label>
+
+              <div className="space-y-3 border-l-2 pl-4">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <Checkbox
+                    checked={acessoBoletos.editar}
+                    disabled={!acessoBoletos.visualizar}
+                    onCheckedChange={(checked) => setAcessoBoletos((atual) => ({ ...atual, editar: checked === true }))}
+                  />
+                  <span className="space-y-1">
+                    <span className="block font-medium">Cadastrar, editar e anexar boleto</span>
+                    <span className="block text-sm text-muted-foreground">Também permite usar a leitura assistida de PDF.</span>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-3">
+                  <Checkbox
+                    checked={acessoBoletos.vincular}
+                    disabled={!acessoBoletos.visualizar}
+                    onCheckedChange={(checked) => setAcessoBoletos((atual) => ({ ...atual, vincular: checked === true }))}
+                  />
+                  <span className="space-y-1">
+                    <span className="block font-medium">Vincular à integração financeira</span>
+                    <span className="block text-sm text-muted-foreground">Libera a aba de integração financeira e seus vínculos.</span>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-3">
+                  <Checkbox
+                    checked={acessoBoletos.pagar}
+                    disabled={!acessoBoletos.visualizar}
+                    onCheckedChange={(checked) => setAcessoBoletos((atual) => ({ ...atual, pagar: checked === true }))}
+                  />
+                  <span className="space-y-1">
+                    <span className="block font-medium">Registrar pagamento</span>
+                    <span className="block text-sm text-muted-foreground">Permite informar e confirmar o pagamento dos títulos.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setBoletosDialogAberto(false)} disabled={salvandoAcessoBoletos}>
+              Cancelar
+            </Button>
+            <Button type="button" onClick={() => void salvarAcessoBoletos()} disabled={carregandoAcessoBoletos || salvandoAcessoBoletos}>
+              {salvandoAcessoBoletos ? 'Salvando...' : 'Salvar acesso'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
