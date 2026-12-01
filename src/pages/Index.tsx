@@ -58,6 +58,7 @@ const ModuloIntegradoFallback = () => (
 const Index = () => {
   const [tabAtiva, setTabAtiva] = useState('visao-geral');
   const [abrirAlertasBoletosToken, setAbrirAlertasBoletosToken] = useState(0);
+  const [boletosAlertasCount, setBoletosAlertasCount] = useState(0);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [tabPonto, setTabPonto] = useState('espelho');
   const { session, loading, signOut } = useAuth();
@@ -204,6 +205,7 @@ const Index = () => {
                 solicitacoesMaterial={solicitacoesPendentesCount}
                 solicitacoesCotacao={solicitacoesCotacaoPendentesCount}
                 mensagensNaoLidas={mensagensNaoLidasCount}
+                onQuantidadeBoletosChange={setBoletosAlertasCount}
                 onAbrirBoletos={() => { setAbrirAlertasBoletosToken(token => token + 1); setTabAtiva('boletos'); }}
                 onAbrirSolicitacoes={() => setTabAtiva('menu')}
                 onAbrirCotacoes={() => setTabAtiva('cotacoes')}
@@ -262,6 +264,7 @@ const Index = () => {
                 showProducao={showProducao}
                 showFinanceiro={showFinanceiro}
                 showBoletos={showBoletos}
+                boletosAlertasCount={boletosAlertasCount}
                 showCotacoes={showCotacoes}
                 showAcompanhamentoPedido={showAcompanhamentoPedido}
                 showPlanejamento2={showPlanejamento2}

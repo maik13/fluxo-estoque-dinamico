@@ -17,6 +17,7 @@ type CentralNotificacoesProps = {
   solicitacoesMaterial: number;
   solicitacoesCotacao: number;
   mensagensNaoLidas: number;
+  onQuantidadeBoletosChange: (quantidade: number) => void;
   onAbrirBoletos: () => void;
   onAbrirSolicitacoes: () => void;
   onAbrirCotacoes: () => void;
@@ -41,6 +42,7 @@ export const CentralNotificacoes = ({
   solicitacoesMaterial,
   solicitacoesCotacao,
   mensagensNaoLidas,
+  onQuantidadeBoletosChange,
   onAbrirBoletos,
   onAbrirSolicitacoes,
   onAbrirCotacoes,
@@ -52,6 +54,7 @@ export const CentralNotificacoes = ({
   const carregarResumoBoletos = useCallback(async () => {
     if (!mostrarBoletos) {
       setResumoBoletos(null);
+      onQuantidadeBoletosChange(0);
       return;
     }
 
@@ -63,11 +66,15 @@ export const CentralNotificacoes = ({
       }
 
       const item = Array.isArray(data) ? data[0] : data;
-      setResumoBoletos(item ? item as ResumoAlertaBoletos : null);
+      const proximoResumo = item ? item as ResumoAlertaBoletos : null;
+      setResumoBoletos(proximoResumo);
+      onQuantidadeBoletosChange(
+        proximoResumo?.alertas_ativos ? Math.max(0, Number(proximoResumo.quantidade) || 0) : 0,
+      );
     } catch (error) {
       console.error('Não foi possível carregar alertas de boletos:', error);
     }
-  }, [mostrarBoletos]);
+  }, [mostrarBoletos, onQuantidadeBoletosChange]);
 
   useEffect(() => {
     void carregarResumoBoletos();
