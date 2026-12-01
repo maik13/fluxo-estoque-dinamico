@@ -14,7 +14,7 @@ import { Configuracoes } from '@/components/gestao-estoque/Configuracoes';
 import { Producao } from '@/components/producao/Producao';
 import { Financeiro } from '@/components/financeiro/Financeiro';
 import { GestaoBoletos, useAcessoBoletos } from '@/components/boletos/GestaoBoletos';
-import { BoletoAlertIndicator } from '@/components/boletos/BoletoAlertIndicator';
+import { CentralNotificacoes } from '@/components/notificacoes/CentralNotificacoes';
 import MeuPonto from '@/components/rh/MeuPonto';
 import ControlePontoEspelho from '@/components/rh/ControlePontoEspelho';
 import RHInformacoes from '@/components/rh/RHInformacoes';
@@ -199,7 +199,16 @@ const Index = () => {
 
             <div className="flex items-center gap-2 flex-shrink-0">
               <SeletorEstoque />
-              {showBoletos && <BoletoAlertIndicator onOpen={() => { setAbrirAlertasBoletosToken(token => token + 1); setTabAtiva('boletos'); }} />}
+              <CentralNotificacoes
+                mostrarBoletos={showBoletos}
+                solicitacoesMaterial={solicitacoesPendentesCount}
+                solicitacoesCotacao={solicitacoesCotacaoPendentesCount}
+                mensagensNaoLidas={mensagensNaoLidasCount}
+                onAbrirBoletos={() => { setAbrirAlertasBoletosToken(token => token + 1); setTabAtiva('boletos'); }}
+                onAbrirSolicitacoes={() => setTabAtiva('menu')}
+                onAbrirCotacoes={() => setTabAtiva('cotacoes')}
+                onAbrirMensagens={() => setTabAtiva('mensagens')}
+              />
               {session?.user?.email && (
                 <span className="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/60 border border-border rounded-lg px-3 py-1.5">
                   <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" />
