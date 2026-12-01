@@ -11,7 +11,7 @@ Aplicar, em ordem, as duas migrações abaixo exclusivamente depois da homologa�
 1. `20261201095000_gestao_boletos_mvp.sql` cria o núcleo do módulo, bucket privado e as permissões globais `boletos.*`.
 2. `20261201100000_gestao_boletos_operacional.sql` acrescenta pagamentos parciais, documentos com hash, eventos de integração, divergências, estrutura de recorrência e a persistência de baixas da Página 54.
 
-As permissões aparecem na matriz de permissões existente, em `Gestão de Boletos`; não existe mais uma tabela paralela de concessões. Administradores ativos mantêm o comportamento padrão do sistema. Para os demais perfis, conceda explicitamente `boletos.visualizar` e as ações necessárias pela interface atual de usuários/permissões.
+Administradores ativos têm acesso ao módulo. Para os demais usuários, o acesso é concedido individualmente na tabela protegida `boletos_acessos`; a administração visual dessa concessão continua como evolução pendente. A tabela não é exposta diretamente ao frontend.
 
 ## Integração Página 54
 
