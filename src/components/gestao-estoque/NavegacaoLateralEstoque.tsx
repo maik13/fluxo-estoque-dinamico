@@ -6,7 +6,6 @@ import {
   ContactRound,
   Factory,
   LayoutPanelTop,
-  Menu,
   MessageSquareMore,
   FileText,
   FolderKanban,
@@ -416,7 +415,7 @@ export const NavegacaoLateralEstoque = ({
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
             <Button variant="outline" size="sm" className="gap-2">
-              <Menu className="h-4 w-4" />
+              <LayoutPanelTop className="h-4 w-4" />
               Navegação
             </Button>
           </SheetTrigger>
