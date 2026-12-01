@@ -6,6 +6,7 @@ import {
   ContactRound,
   Factory,
   LayoutPanelTop,
+  Menu,
   MessageSquareMore,
   FileText,
   FolderKanban,
