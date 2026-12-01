@@ -19,28 +19,44 @@ export const BoletoAlertIndicator = ({ onOpen }: { onOpen: () => void }) => {
   const [resumo, setResumo] = useState<ResumoAlerta | null>(null);
 
   const carregar = useCallback(async () => {
-    const { data, error } = await db.rpc('boletos_alerta_resumo');
-    if (error) {
-      console.error('Não foi possível carregar alertas de boletos:', error.message);
-      return;
-    }
-
-    const item = Array.isArray(data) ? data[0] : data;
-    if (!item) return;
-
-    const proximoResumo = item as ResumoAlerta;
-    setResumo(proximoResumo);
-
-    if (proximoResumo.alertas_ativos && proximoResumo.quantidade > 0) {
-      const hoje = new Date().toISOString().slice(0, 10);
-      const chave = `boletos-alerta-vencimento:${hoje}:${proximoResumo.dias_alerta}:${proximoResumo.quantidade}`;
-      if (!sessionStorage.getItem(chave)) {
-        sessionStorage.setItem(chave, '1');
-        toast.warning(
-          proximoResumo.quantidade === 1 ? 'Há 1 boleto próximo do vencimento' : `Há ${proximoResumo.quantidade} boletos próximos do vencimento`,
-          { description: `Vencem em até ${proximoResumo.dias_alerta} dias, no total de ${dinheiro(proximoResumo.valor_total)}.` },
-        );
+    try {
+      const { data, error } = await db.rpc('boletos_alerta_resumo');
+      if (error) {
+        console.error('Não foi possível carregar alertas de boletos:', error.message);
+        return;
       }
+
+      const item = Array.isArray(data) ? data[0] : data;
+      if (!item) return;
+
+      const proximoResumo = item as ResumoAlerta;
+      setResumo(proximoResumo);
+
+      if (proximoResumo.alertas_ativos && proximoResumo.quantidade > 0) {
+        const hoje = new Date().toISOString().slice(0, 10);
+        const chave = `boletos-alerta-vencimento:${hoje}:${proximoResumo.dias_alerta}:${proximoResumo.quantidade}`;
+        const jaExibido = (() => {
+          try {
+            return sessionStorage.getItem(chave) === '1';
+          } catch {
+            return false;
+          }
+        })();
+
+        if (!jaExibido) {
+          try {
+            sessionStorage.setItem(chave, '1');
+          } catch {
+            // A prévia pode bloquear o armazenamento da sessão. O alerta continua funcional.
+          }
+          toast.warning(
+            proximoResumo.quantidade === 1 ? 'Há 1 boleto próximo do vencimento' : `Há ${proximoResumo.quantidade} boletos próximos do vencimento`,
+            { description: `Vencem em até ${proximoResumo.dias_alerta} dias, no total de ${dinheiro(proximoResumo.valor_total)}.` },
+          );
+        }
+      }
+    } catch (error) {
+      console.error('Não foi possível inicializar alertas de boletos:', error);
     }
   }, []);
 
