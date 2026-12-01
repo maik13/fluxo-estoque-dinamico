@@ -4,6 +4,9 @@ import { parseBoletoTexto } from '@/lib/boletoPdfParser';
 describe('parseBoletoTexto', () => {
   it('lê os campos de um boleto do Banco do Brasil com layout em colunas', () => {
     const boleto = `BANCO DO BRASIL 001 - 9
+Recibo do Pagador Recibo de Entrega
+Texto de responsabilidade do Beneficiário
+(-) Desconto
 Local de Pagamento Vencimento
 PAGAVEL EM QUALQUER AGENCIA BANCARIA ATE O VENCIMENTO 07/12/2026
 Beneficiário CPF/CNPJ
