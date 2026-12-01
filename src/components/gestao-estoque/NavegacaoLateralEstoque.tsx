@@ -349,25 +349,25 @@ export const NavegacaoLateralEstoque = ({
                       aria-current={active ? 'page' : undefined}
                       onClick={() => handleNavigate(item.value, closeMobile)}
                       className={cn(
-                        'group flex w-full items-center gap-3 rounded-xl border px-2.5 py-2 text-left text-sm font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-200 hover:-translate-y-px',
+                        'group relative flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-left text-sm font-medium transition-[color,background-color,box-shadow,transform] duration-200',
                         active
-                          ? 'border-primary/35 bg-gradient-to-r from-primary/15 to-primary/5 text-primary shadow-[0_8px_20px_hsl(var(--primary)/0.12)]'
+                          ? 'bg-primary/10 text-primary shadow-[inset_3px_0_0_hsl(var(--primary))]'
                           : attention
-                            ? 'animate-pulse border-amber-500/50 bg-amber-500/10 text-amber-300 shadow-sm'
-                            : 'border-transparent text-muted-foreground hover:border-border/80 hover:bg-muted/70 hover:text-foreground hover:shadow-sm',
+                            ? 'animate-pulse bg-amber-500/10 text-amber-300 shadow-[inset_3px_0_0_rgb(245_158_11)]'
+                            : 'text-muted-foreground hover:bg-muted/55 hover:text-foreground',
                       )}
                     >
                       <span
                         className={cn(
-                          'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-[color,background-color,border-color,transform] duration-200 group-hover:scale-[1.04]',
+                          'flex h-5 w-5 shrink-0 items-center justify-center transition-[color,transform] duration-200 group-hover:scale-110',
                           active
-                            ? 'border-primary/20 bg-primary/15 text-primary shadow-[inset_0_1px_0_hsl(var(--primary)/0.12)]'
+                            ? 'text-primary'
                             : attention
-                              ? 'border-amber-500/20 bg-amber-500/15 text-amber-300'
-                              : 'border-transparent bg-muted/60 text-muted-foreground group-hover:border-border group-hover:text-foreground',
+                              ? 'text-amber-300'
+                              : 'text-muted-foreground group-hover:text-foreground',
                         )}
                       >
-                        <Icon className="h-[18px] w-[18px] stroke-[1.9]" />
+                        <Icon className="h-[18px] w-[18px] stroke-[1.7]" />
                       </span>
                       <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       {badge > 0 && (
@@ -393,7 +393,7 @@ export const NavegacaoLateralEstoque = ({
   return (
     <>
       <aside
-        className="hidden w-60 shrink-0 border-r border-border/70 bg-gradient-to-b from-card/60 to-background lg:block"
+        className="hidden w-60 shrink-0 border-r border-border/70 bg-gradient-to-b from-card/45 to-background lg:block"
         aria-label="Coluna lateral do almoxarifado"
       >
         <div className="sticky top-[65px] max-h-[calc(100vh-65px)] overflow-y-auto py-2">
