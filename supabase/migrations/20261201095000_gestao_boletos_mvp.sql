@@ -1,22 +1,37 @@
 BEGIN;
 -- Módulo independente. Sem escrita nas tabelas do Financeiro ou na Página 54.
-CREATE TABLE public.boletos_acessos (
-  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  editar boolean NOT NULL DEFAULT false,
-  vincular boolean NOT NULL DEFAULT false,
-  pagar boolean NOT NULL DEFAULT false
-);
-ALTER TABLE public.boletos_acessos ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.boletos_acessos FROM anon, authenticated;
+-- As permissões pertencem ao catálogo global: não criamos uma segunda matriz.
+INSERT INTO public.permissoes_catalogo(chave, modulo, grupo, nome, descricao, ordem)
+VALUES
+ ('boletos.visualizar', 'Gestão de Boletos', 'Acesso', 'Visualizar boletos', 'Consulta compromissos e documentos autorizados.', 1600),
+ ('boletos.cadastrar', 'Gestão de Boletos', 'Operação', 'Cadastrar boletos', 'Inclui compromissos e parcelas.', 1610),
+ ('boletos.editar', 'Gestão de Boletos', 'Operação', 'Editar boletos', 'Altera compromissos ainda abertos.', 1620),
+ ('boletos.anexar', 'Gestão de Boletos', 'Documentos', 'Anexar documentos', 'Envia documentos privados.', 1630),
+ ('boletos.vincular', 'Gestão de Boletos', 'Integração', 'Vincular Página 54', 'Confirma vínculo com lançamento financeiro.', 1640),
+ ('boletos.programar', 'Gestão de Boletos', 'Operação', 'Programar pagamento', 'Registra uma programação interna.', 1650),
+ ('boletos.baixar', 'Gestão de Boletos', 'Operação', 'Registrar pagamentos', 'Registra pagamento manual, inclusive parcial.', 1660),
+ ('boletos.cancelar', 'Gestão de Boletos', 'Operação', 'Cancelar boleto', 'Cancela compromisso com justificativa.', 1670),
+ ('boletos.relatorios', 'Gestão de Boletos', 'Relatórios', 'Visualizar relatórios', 'Consulta e exporta relatórios.', 1680),
+ ('boletos.configurar', 'Gestão de Boletos', 'Configurações', 'Configurar boletos', 'Gerencia recorrências, alertas e parâmetros.', 1690),
+ ('boletos.auditoria', 'Gestão de Boletos', 'Auditoria', 'Visualizar auditoria', 'Consulta histórico e eventos de integração.', 1700)
+ON CONFLICT (chave) DO UPDATE SET modulo=EXCLUDED.modulo, grupo=EXCLUDED.grupo,
+ nome=EXCLUDED.nome, descricao=EXCLUDED.descricao, ordem=EXCLUDED.ordem, ativo=true, updated_at=now();
+
 CREATE FUNCTION public.boletos_permite(p_acao text DEFAULT 'ver') RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
- SELECT EXISTS (
- SELECT 1 FROM public.profiles p LEFT JOIN public.boletos_acessos a ON a.user_id=p.user_id
- WHERE p.user_id=auth.uid() AND p.ativo
- AND (p.tipo_usuario='administrador' OR (a.user_id IS NOT NULL AND CASE p_acao
- WHEN 'ver' THEN true WHEN 'editar' THEN a.editar WHEN 'vincular' THEN a.vincular
- WHEN 'pagar' THEN a.pagar ELSE false END))
- );
+ SELECT public.usuario_tem_permissao(CASE p_acao
+   WHEN 'ver' THEN 'boletos.visualizar'
+   WHEN 'cadastrar' THEN 'boletos.cadastrar'
+   WHEN 'editar' THEN 'boletos.editar'
+   WHEN 'anexar' THEN 'boletos.anexar'
+   WHEN 'vincular' THEN 'boletos.vincular'
+   WHEN 'programar' THEN 'boletos.programar'
+   WHEN 'pagar' THEN 'boletos.baixar'
+   WHEN 'cancelar' THEN 'boletos.cancelar'
+   WHEN 'relatorios' THEN 'boletos.relatorios'
+   WHEN 'configurar' THEN 'boletos.configurar'
+   WHEN 'auditoria' THEN 'boletos.auditoria'
+   ELSE '' END);
 $$;
 REVOKE ALL ON FUNCTION public.boletos_permite(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.boletos_permite(text) TO authenticated;
@@ -46,7 +61,7 @@ REVOKE ALL ON public.boletos_compromissos FROM anon,authenticated;
 GRANT SELECT ON public.boletos_compromissos TO authenticated;
 GRANT INSERT (fornecedor,documento,descricao,empresa,categoria,centro_custo,forma,valor,vencimento,vencimento_original,data_programada,linha_digitavel,grupo,parcela,parcelas,observacoes) ON public.boletos_compromissos TO authenticated;
 CREATE POLICY boletos_ler ON public.boletos_compromissos FOR SELECT TO authenticated USING (public.boletos_permite('ver'));
-CREATE POLICY boletos_inserir ON public.boletos_compromissos FOR INSERT TO authenticated WITH CHECK (public.boletos_permite('editar') AND criado_por=auth.uid());
+CREATE POLICY boletos_inserir ON public.boletos_compromissos FOR INSERT TO authenticated WITH CHECK (public.boletos_permite('cadastrar') AND criado_por=auth.uid());
 CREATE TABLE public.boletos_auditoria (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, boleto_id uuid NOT NULL REFERENCES public.boletos_compromissos(id),
  usuario_id uuid, antes jsonb, depois jsonb NOT NULL, criado_em timestamptz NOT NULL DEFAULT now()
@@ -68,7 +83,7 @@ INSERT INTO storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 VALUES ('boletos-privados','boletos-privados',false,10485760,ARRAY['application/pdf','image/png','image/jpeg']);
 CREATE POLICY boletos_obj_ler ON storage.objects FOR SELECT TO authenticated USING (bucket_id='boletos-privados' AND public.boletos_permite('ver'));
 CREATE POLICY boletos_obj_criar ON storage.objects FOR INSERT TO authenticated WITH CHECK (
- bucket_id='boletos-privados' AND public.boletos_permite('editar')
+ bucket_id='boletos-privados' AND public.boletos_permite('anexar')
  AND EXISTS (SELECT 1 FROM public.boletos_compromissos b WHERE b.id::text=(storage.foldername(name))[1])
 );
 -- Busca somente saídas da Página 54, sem permitir acesso genérico às tabelas financeiras.
