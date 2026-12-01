@@ -299,7 +299,7 @@ export const NavegacaoLateralEstoque = ({
   };
 
   const renderNavigation = (closeMobile: boolean) => (
-    <nav aria-label="Navegação principal do almoxarifado" className="space-y-5 px-3 py-4">
+    <nav aria-label="Navegação principal do almoxarifado" className="space-y-6 px-3 py-5">
       {sections.map((section) => {
         const visibleItems = section.items.filter((item) => item.visible !== false);
         if (visibleItems.length === 0) return null;
@@ -308,14 +308,14 @@ export const NavegacaoLateralEstoque = ({
         const hasActiveItem = visibleItems.some((item) => item.value === tabAtiva);
 
         return (
-          <div key={section.label} className="space-y-1.5">
+          <div key={section.label} className="space-y-2">
             {section.collapsible ? (
               <button
                 type="button"
                 onClick={() => toggleSection(section.label)}
                 aria-expanded={isOpen}
                 className={cn(
-                  'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.16em] transition-[color,background-color] duration-200',
+                  'flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-[10px] font-bold uppercase tracking-[0.18em] transition-[color,background-color] duration-200',
                   hasActiveItem
                     ? 'text-primary'
                     : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
@@ -330,13 +330,13 @@ export const NavegacaoLateralEstoque = ({
                 />
               </button>
             ) : (
-              <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              <p className="px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
                 {section.label}
               </p>
             )}
 
             {isOpen && (
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 {visibleItems.map((item) => {
                   const Icon = item.icon;
                   const active = tabAtiva === item.value;
@@ -350,25 +350,25 @@ export const NavegacaoLateralEstoque = ({
                       aria-current={active ? 'page' : undefined}
                       onClick={() => handleNavigate(item.value, closeMobile)}
                       className={cn(
-                        'group relative flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-left text-sm font-medium transition-[color,background-color,box-shadow,transform] duration-200',
+                        'group relative flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-200',
                         active
-                          ? 'bg-primary/10 text-primary shadow-[inset_3px_0_0_hsl(var(--primary))]'
+                          ? 'border-primary/25 bg-primary/15 text-primary shadow-[0_8px_20px_-14px_hsl(var(--primary)),inset_3px_0_0_hsl(var(--primary))]'
                           : attention
-                            ? 'animate-pulse bg-amber-500/10 text-amber-300 shadow-[inset_3px_0_0_rgb(245_158_11)]'
-                            : 'text-muted-foreground hover:bg-muted/55 hover:text-foreground',
+                            ? 'border-amber-500/25 bg-amber-500/10 text-amber-300 shadow-[inset_3px_0_0_rgb(245_158_11)]'
+                            : 'border-transparent text-muted-foreground hover:border-border/70 hover:bg-muted/65 hover:text-foreground',
                       )}
                     >
                       <span
                         className={cn(
-                          'flex h-5 w-5 shrink-0 items-center justify-center transition-[color,transform] duration-200 group-hover:scale-110',
+                          'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-[color,background-color,border-color,transform] duration-200 group-hover:scale-105',
                           active
-                            ? 'text-primary'
+                            ? 'border-primary/25 bg-primary/15 text-primary'
                             : attention
-                              ? 'text-amber-300'
-                              : 'text-muted-foreground group-hover:text-foreground',
+                              ? 'border-amber-500/25 bg-amber-500/15 text-amber-300'
+                              : 'border-border/60 bg-muted/40 text-muted-foreground group-hover:border-border group-hover:bg-background group-hover:text-foreground',
                         )}
                       >
-                        <Icon className="h-[18px] w-[18px] stroke-[1.7]" />
+                        <Icon className="h-[17px] w-[17px] stroke-[2]" />
                       </span>
                       <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       {badge > 0 && (
@@ -394,7 +394,7 @@ export const NavegacaoLateralEstoque = ({
   return (
     <>
       <aside
-        className="hidden w-60 shrink-0 border-r border-border/70 bg-gradient-to-b from-card/45 to-background lg:block"
+        className="hidden w-64 shrink-0 border-r border-border/70 bg-[linear-gradient(180deg,hsl(var(--card)/0.72),hsl(var(--background))_48%)] lg:block"
         aria-label="Coluna lateral do almoxarifado"
       >
         <div className="sticky top-[65px] max-h-[calc(100vh-65px)] overflow-y-auto py-2">
