@@ -13,6 +13,7 @@ import { NavegacaoLateralEstoque } from '@/components/gestao-estoque/NavegacaoLa
 import { Configuracoes } from '@/components/gestao-estoque/Configuracoes';
 import { Producao } from '@/components/producao/Producao';
 import { Financeiro } from '@/components/financeiro/Financeiro';
+import { GestaoBoletos, useAcessoBoletos } from '@/components/boletos/GestaoBoletos';
 import MeuPonto from '@/components/rh/MeuPonto';
 import ControlePontoEspelho from '@/components/rh/ControlePontoEspelho';
 import RHInformacoes from '@/components/rh/RHInformacoes';
@@ -76,6 +77,7 @@ const Index = () => {
     userProfile,
     loading: loadingPermissoes,
   } = usePermissions();
+  const showBoletos = useAcessoBoletos(Boolean(session), Boolean(userProfile?.ativo && isAdmin()));
   const podeGerenciarSolicitacoesMaterial = canSolicitacaoMaterial();
   const { pendentesCount: solicitacoesPendentesCount } = useSolicitacoesMaterialPendentes({
     enabled: podeGerenciarSolicitacoesMaterial,
@@ -244,6 +246,7 @@ const Index = () => {
                 showProjetos={showProjetos}
                 showProducao={showProducao}
                 showFinanceiro={showFinanceiro}
+                showBoletos={showBoletos}
                 showCotacoes={showCotacoes}
                 showAcompanhamentoPedido={showAcompanhamentoPedido}
                 showPlanejamento2={showPlanejamento2}
@@ -322,6 +325,7 @@ const Index = () => {
                     )}
                     {showCotacoes && <TabsContent value="cotacoes" className="mt-0 space-y-6"><CentralCotacoes /></TabsContent>}
                     {showFinanceiro && <TabsContent value="financeiro" className="mt-0 space-y-6"><Financeiro /></TabsContent>}
+                     {showBoletos && <TabsContent value="boletos" className="mt-0 space-y-6"><GestaoBoletos /></TabsContent>}
                     {showMeuPonto && <TabsContent value="meu-ponto" className="mt-0 space-y-6"><MeuPonto /></TabsContent>}
                     {showControlePonto && (
   <TabsContent value="controle-ponto" className="mt-0 space-y-6">
