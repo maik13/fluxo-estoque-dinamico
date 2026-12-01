@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import {
   BarChart3,
-  ClipboardList,
+  ArrowLeftRight,
+  Boxes,
+  ContactRound,
   Factory,
-  History,
-  LayoutDashboard,
-  Menu,
-  MessageCircle,
-  Package,
-  Settings,
-  WalletCards,
-  ReceiptText,
+  LayoutPanelTop,
+  MessageSquareMore,
+  FileText,
+  FolderKanban,
+  Landmark,
+  Receipt,
+  SlidersHorizontal,
   UsersRound,
   UserRound,
   Clock3,
@@ -109,7 +110,7 @@ export const NavegacaoLateralEstoque = ({
     {
       label: 'Painel',
       items: [
-        { value: 'visao-geral', label: 'Visão Geral', icon: LayoutDashboard },
+        { value: 'visao-geral', label: 'Visão Geral', icon: LayoutPanelTop },
       ],
     },
     {
@@ -119,26 +120,26 @@ export const NavegacaoLateralEstoque = ({
         {
           value: 'menu',
           label: 'Menu Principal',
-          icon: Menu,
+          icon: LayoutPanelTop,
           badge: solicitacoesPendentesCount,
         },
-        { value: 'estoque', label: 'Estoque', icon: Package, visible: showEstoque },
+        { value: 'estoque', label: 'Estoque', icon: Boxes, visible: showEstoque },
         {
           value: 'movimentacoes',
           label: 'Movimentações',
-          icon: History,
+          icon: ArrowLeftRight,
           visible: showMovimentacoes,
         },
         {
           value: 'solicitantes',
           label: 'Solicitantes',
-          icon: ClipboardList,
+          icon: ContactRound,
           visible: showSolicitantes,
         },
         {
           value: 'cotacoes',
           label: 'Cotações',
-          icon: ReceiptText,
+          icon: FileText,
           visible: showCotacoes,
           badge: solicitacoesCotacaoPendentesCount,
           attention: solicitacoesCotacaoPendentesCount > 0,
@@ -158,7 +159,7 @@ export const NavegacaoLateralEstoque = ({
         {
           value: 'projetos',
           label: 'Projetos',
-          icon: ClipboardList,
+          icon: FolderKanban,
           visible: showProjetos,
         },
         {
@@ -170,10 +171,10 @@ export const NavegacaoLateralEstoque = ({
         {
           value: 'financeiro',
           label: 'Financeiro',
-          icon: WalletCards,
+          icon: Landmark,
           visible: showFinanceiro,
         },
-        { value: 'boletos', label: 'Gestão de Boletos', icon: ReceiptText, visible: showBoletos },
+        { value: 'boletos', label: 'Gestão de Boletos', icon: Receipt, visible: showBoletos },
       ],
     },
     {
@@ -231,7 +232,7 @@ export const NavegacaoLateralEstoque = ({
         {
           value: 'configuracoes',
           label: 'Configurações',
-          icon: Settings,
+          icon: SlidersHorizontal,
           visible: showConfiguracoes,
         },
       ],
@@ -240,7 +241,7 @@ export const NavegacaoLateralEstoque = ({
       label: 'Comunicação',
       collapsible: true,
       items: [
-        { value: 'mensagens', label: 'Mensagens', icon: MessageCircle, badge: mensagensNaoLidasCount },
+        { value: 'mensagens', label: 'Mensagens', icon: MessageSquareMore, badge: mensagensNaoLidasCount },
       ],
     },
   ];

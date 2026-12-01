@@ -3,6 +3,7 @@ import { BellRing } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { toast } from 'sonner';
 
 type ResumoAlerta = {
   alertas_ativos: boolean;
@@ -19,7 +20,28 @@ export const BoletoAlertIndicator = ({ onOpen }: { onOpen: () => void }) => {
 
   const carregar = useCallback(async () => {
     const { data, error } = await db.rpc('boletos_alerta_resumo');
-    if (!error && data?.[0]) setResumo(data[0] as ResumoAlerta);
+    if (error) {
+      console.error('Não foi possível carregar alertas de boletos:', error.message);
+      return;
+    }
+
+    const item = Array.isArray(data) ? data[0] : data;
+    if (!item) return;
+
+    const proximoResumo = item as ResumoAlerta;
+    setResumo(proximoResumo);
+
+    if (proximoResumo.alertas_ativos && proximoResumo.quantidade > 0) {
+      const hoje = new Date().toISOString().slice(0, 10);
+      const chave = `boletos-alerta-vencimento:${hoje}:${proximoResumo.dias_alerta}:${proximoResumo.quantidade}`;
+      if (!sessionStorage.getItem(chave)) {
+        sessionStorage.setItem(chave, '1');
+        toast.warning(
+          proximoResumo.quantidade === 1 ? 'Há 1 boleto próximo do vencimento' : `Há ${proximoResumo.quantidade} boletos próximos do vencimento`,
+          { description: `Vencem em até ${proximoResumo.dias_alerta} dias, no total de ${dinheiro(proximoResumo.valor_total)}.` },
+        );
+      }
+    }
   }, []);
 
   useEffect(() => {
