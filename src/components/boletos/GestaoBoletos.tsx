@@ -29,7 +29,7 @@ const aberto=(b:Boleto)=>!pago(b)&&!b.cancelado_em;
 const status=(b:Boleto & {situacao_financeira?:string})=>b.cancelado_em?'Cancelado':b.situacao_financeira==='parcialmente_pago'?'Parcialmente pago':b.situacao_financeira==='pago'||b.estado_integracao==='pago_planilha'?'Pago — Página 54':b.estado_integracao==='revisar'?'Revisar integração':b.data_pagamento?'Pago manualmente':b.vencimento<hojeSP()?'Vencido':b.vencimento===hojeSP()?'Vence hoje':b.data_programada?'Programado':'A vencer';
 const initial={fornecedor:'',documento:'',descricao:'',empresa:'',categoria:'',centro_custo:'',forma:'boleto',valor:'',vencimento:'',linha:'',observacoes:'',n:'1',intervalo:'30'};
 const categoriasBoleto=['APORTE','ATIVOS FINANCEIROS','CUSTO','DESPESAS','IMPOSTO','MOVIMENTAÇÃO FINANCEIRA','PASSIVO CIRC.','PASSIVO FINANCEIROS','RECEITA','TRANSFERENCIA'] as const;
-export function GestaoBoletos(){
+export function GestaoBoletos({abrirAlertasToken=0}:{abrirAlertasToken?:number}){
  const [rows,setRows]=useState<Boleto[]>([]),[erro,setErro]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[tab,setTab]=useState('visao');
  const [perms,setPerms]=useState({editar:false,vincular:false,pagar:false});
  const [configAlerta,setConfigAlerta]=useState<ConfigAlerta>({alertas_ativos:true,dias_alerta:7,pode_configurar:false});
@@ -42,6 +42,7 @@ export function GestaoBoletos(){
  const carregarConfigAlertas=useCallback(async()=>{const {data,error}=await db.rpc('boletos_obter_configuracao_alertas');const item=Array.isArray(data)?data[0]:data;if(!error&&item)setConfigAlerta(item as ConfigAlerta)},[]);
  useEffect(()=>{void recarregar();void Promise.all(['editar','vincular','pagar'].map(p=>db.rpc('boletos_permite',{p_acao:p}))).then(([a,b,c])=>setPerms({editar:a.data===true,vincular:b.data===true,pagar:c.data===true}));const timer=window.setInterval(()=>void recarregar(),30000);return()=>window.clearInterval(timer)},[recarregar]);
  useEffect(()=>{void carregarConfigAlertas()},[carregarConfigAlertas]);
+ useEffect(()=>{if(abrirAlertasToken>0){setFiltro('alertas');setTab('abertos')}},[abrirAlertasToken]);
  const atual=rows.find(b=>b.id===selected);
  const atualizarDocs=useCallback(async(id:string)=>{const {data,error}=await supabase.storage.from('boletos-privados').list(id,{limit:100});if(error)toast.error(error.message);setDocs(data||[])},[]);
  const carregarDocumentos=useCallback(async()=>{const {data,error}=await db.from('boletos_documentos').select('id,boleto_id,tipo,nome_original,caminho_storage,created_at,boletos_compromissos(fornecedor,descricao,vencimento)').order('created_at',{ascending:false}).limit(100);if(error){if(error.code!=='42P01')toast.error('Não foi possível carregar os documentos');return}setDocumentos((data||[]) as DocumentoCentral[])},[]);

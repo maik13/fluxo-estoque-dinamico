@@ -57,6 +57,7 @@ const ModuloIntegradoFallback = () => (
 
 const Index = () => {
   const [tabAtiva, setTabAtiva] = useState('visao-geral');
+  const [abrirAlertasBoletosToken, setAbrirAlertasBoletosToken] = useState(0);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [tabPonto, setTabPonto] = useState('espelho');
   const { session, loading, signOut } = useAuth();
@@ -198,7 +199,7 @@ const Index = () => {
 
             <div className="flex items-center gap-2 flex-shrink-0">
               <SeletorEstoque />
-              {showBoletos && <BoletoAlertIndicator onOpen={() => setTabAtiva('boletos')} />}
+              {showBoletos && <BoletoAlertIndicator onOpen={() => { setAbrirAlertasBoletosToken(token => token + 1); setTabAtiva('boletos'); }} />}
               {session?.user?.email && (
                 <span className="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/60 border border-border rounded-lg px-3 py-1.5">
                   <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" />
@@ -330,7 +331,7 @@ const Index = () => {
                     )}
                     {showCotacoes && <TabsContent value="cotacoes" className="mt-0 space-y-6"><CentralCotacoes /></TabsContent>}
                     {showFinanceiro && <TabsContent value="financeiro" className="mt-0 space-y-6"><Financeiro /></TabsContent>}
-                     {showBoletos && <TabsContent value="boletos" className="mt-0 space-y-6"><GestaoBoletos /></TabsContent>}
+                     {showBoletos && <TabsContent value="boletos" className="mt-0 space-y-6"><GestaoBoletos abrirAlertasToken={abrirAlertasBoletosToken} /></TabsContent>}
                     {showMeuPonto && <TabsContent value="meu-ponto" className="mt-0 space-y-6"><MeuPonto /></TabsContent>}
                     {showControlePonto && (
   <TabsContent value="controle-ponto" className="mt-0 space-y-6">
