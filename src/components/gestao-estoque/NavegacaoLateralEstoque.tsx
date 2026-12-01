@@ -42,6 +42,7 @@ type NavegacaoLateralEstoqueProps = {
   showProducao: boolean;
   showFinanceiro: boolean;
   showBoletos?: boolean;
+  boletosAlertasCount: number;
   showCotacoes: boolean;
   showAcompanhamentoPedido: boolean;
   showPlanejamento2: boolean;
@@ -82,6 +83,7 @@ export const NavegacaoLateralEstoque = ({
   showProducao,
   showFinanceiro,
   showBoletos = false,
+  boletosAlertasCount,
   showCotacoes,
   showAcompanhamentoPedido,
   showPlanejamento2,
@@ -174,7 +176,14 @@ export const NavegacaoLateralEstoque = ({
           icon: Landmark,
           visible: showFinanceiro,
         },
-        { value: 'boletos', label: 'Gestão de Boletos', icon: Receipt, visible: showBoletos },
+        {
+          value: 'boletos',
+          label: 'Gestão de Boletos',
+          icon: Receipt,
+          visible: showBoletos,
+          badge: boletosAlertasCount,
+          attention: boletosAlertasCount > 0,
+        },
       ],
     },
     {
