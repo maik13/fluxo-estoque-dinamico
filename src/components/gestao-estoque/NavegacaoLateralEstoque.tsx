@@ -40,6 +40,7 @@ type NavegacaoLateralEstoqueProps = {
   showProjetos: boolean;
   showProducao: boolean;
   showFinanceiro: boolean;
+  showBoletos?: boolean;
   showCotacoes: boolean;
   showAcompanhamentoPedido: boolean;
   showPlanejamento2: boolean;
@@ -79,6 +80,7 @@ export const NavegacaoLateralEstoque = ({
   showProjetos,
   showProducao,
   showFinanceiro,
+  showBoletos = false,
   showCotacoes,
   showAcompanhamentoPedido,
   showPlanejamento2,
@@ -97,7 +99,7 @@ export const NavegacaoLateralEstoque = ({
     () => new Set([
       'Painel',
       'Almoxarifado',
-      ...(showFinanceiro || showAcompanhamentoPedido || showGerencial || showProjetos ? ['Gestão'] : []),
+      ...(showFinanceiro || showBoletos || showAcompanhamentoPedido || showGerencial || showProjetos ? ['Gestão'] : []),
       ...(showProducao || showPlanejamento2 || showImagensOP ? ['Produção'] : []),
       ...(showMeuPonto || showControlePonto || showRHInformacoes ? ['RH'] : []),
     ]),
@@ -171,6 +173,7 @@ export const NavegacaoLateralEstoque = ({
           icon: WalletCards,
           visible: showFinanceiro,
         },
+        { value: 'boletos', label: 'Gestão de Boletos', icon: ReceiptText, visible: showBoletos },
       ],
     },
     {
@@ -269,6 +272,7 @@ export const NavegacaoLateralEstoque = ({
     showProjetos,
     showProducao,
     showFinanceiro,
+    showBoletos,
     showCotacoes,
     showAcompanhamentoPedido,
     showPlanejamento2,
