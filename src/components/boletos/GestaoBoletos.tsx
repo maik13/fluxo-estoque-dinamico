@@ -39,7 +39,7 @@ export function GestaoBoletos(){
  const [tipoDoc,setTipoDoc]=useState('boleto');
  const [modoCadastro,setModoCadastro]=useState<'manual'|'leitura'>('manual'),[leituraPdf,setLeituraPdf]=useState<{arquivo:string;faltando:string[]}|null>(null);
  const recarregar=useCallback(async()=>{const {data,error}=await db.rpc('boletos_listar');if(error){setErro(error.message);setLoading(false);return}setRows(data||[]);setErro('');setLoading(false)},[]);
- const carregarConfigAlertas=useCallback(async()=>{const {data,error}=await db.rpc('boletos_obter_configuracao_alertas');if(!error&&data?.[0])setConfigAlerta(data[0] as ConfigAlerta)},[]);
+ const carregarConfigAlertas=useCallback(async()=>{const {data,error}=await db.rpc('boletos_obter_configuracao_alertas');const item=Array.isArray(data)?data[0]:data;if(!error&&item)setConfigAlerta(item as ConfigAlerta)},[]);
  useEffect(()=>{void recarregar();void Promise.all(['editar','vincular','pagar'].map(p=>db.rpc('boletos_permite',{p_acao:p}))).then(([a,b,c])=>setPerms({editar:a.data===true,vincular:b.data===true,pagar:c.data===true}));const timer=window.setInterval(()=>void recarregar(),30000);return()=>window.clearInterval(timer)},[recarregar]);
  useEffect(()=>{void carregarConfigAlertas()},[carregarConfigAlertas]);
  const atual=rows.find(b=>b.id===selected);
