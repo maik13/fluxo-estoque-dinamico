@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Loader2, Search, ShieldCheck } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, ReceiptText, Search, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
 import { type EstadoPermissaoUsuario } from './permissoesExistentes';
@@ -38,6 +39,20 @@ interface Props {
   userType: string;
 }
 
+interface BoletoAcesso {
+  visualizar: boolean;
+  editar: boolean;
+  vincular: boolean;
+  pagar: boolean;
+}
+
+const acessoBoletosVazio: BoletoAcesso = {
+  visualizar: false,
+  editar: false,
+  vincular: false,
+  pagar: false,
+};
+
 const estadoLabel: Record<EstadoPermissaoUsuario, string> = {
   herdar: 'Herdar',
   permitir: 'Permitir',
@@ -58,11 +73,13 @@ export const PermissoesUsuarioDialog = ({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [armazenamentoIndividualDisponivel, setArmazenamentoIndividualDisponivel] = useState(true);
+  const [acessoBoletos, setAcessoBoletos] = useState<BoletoAcesso>(acessoBoletosVazio);
 
   const carregar = async () => {
     setLoading(true);
     setPermissoes([]);
     setEstados({});
+    setAcessoBoletos(acessoBoletosVazio);
     setArmazenamentoIndividualDisponivel(false);
 
     try {
@@ -84,6 +101,18 @@ export const PermissoesUsuarioDialog = ({
         Object.fromEntries(linhas.map((item) => [item.chave, item.estado_individual])),
       );
       setModulosAbertos(new Set(linhas.map((item) => item.modulo)));
+
+      const { data: acessoData, error: acessoError } = await (supabase as any).rpc('boletos_obter_acesso', {
+        p_user_id: userId,
+      });
+      if (acessoError) throw acessoError;
+      const acesso = Array.isArray(acessoData) ? acessoData[0] : acessoData;
+      setAcessoBoletos({
+        visualizar: Boolean(acesso?.visualizar),
+        editar: Boolean(acesso?.editar),
+        vincular: Boolean(acesso?.vincular),
+        pagar: Boolean(acesso?.pagar),
+      });
     } catch (error) {
       console.error('Erro ao carregar permissões:', error);
       setArmazenamentoIndividualDisponivel(false);
@@ -102,6 +131,7 @@ export const PermissoesUsuarioDialog = ({
       setPermissoes([]);
       setEstados({});
       setArmazenamentoIndividualDisponivel(true);
+      setAcessoBoletos(acessoBoletosVazio);
     }
   }, [open, userId]);
 
@@ -165,6 +195,15 @@ export const PermissoesUsuarioDialog = ({
         p_alteracoes: alteracoes,
       });
       if (error) throw error;
+
+      const { error: boletoError } = await (supabase as any).rpc('boletos_salvar_acesso', {
+        p_user_id: userId,
+        p_visualizar: acessoBoletos.visualizar,
+        p_editar: acessoBoletos.visualizar && acessoBoletos.editar,
+        p_vincular: acessoBoletos.visualizar && acessoBoletos.vincular,
+        p_pagar: acessoBoletos.visualizar && acessoBoletos.pagar,
+      });
+      if (boletoError) throw boletoError;
 
       toast.success(`Permissões de ${userName} atualizadas.`);
       onOpenChange(false);
@@ -234,6 +273,60 @@ export const PermissoesUsuarioDialog = ({
                 placeholder="Buscar módulo, grupo ou permissão..."
                 className="pl-9"
               />
+            </div>
+
+            <div className="shrink-0 overflow-hidden rounded-lg border">
+              <div className="flex items-center gap-2 bg-muted px-4 py-3 font-semibold">
+                <ReceiptText className="h-4 w-4 text-emerald-600" />
+                Gestão de Boletos
+              </div>
+              <div className="space-y-3 px-4 py-3">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <Checkbox
+                    checked={acessoBoletos.visualizar}
+                    onCheckedChange={(checked) =>
+                      setAcessoBoletos((atual) => ({
+                        ...atual,
+                        visualizar: checked === true,
+                        editar: checked === true ? atual.editar : false,
+                        vincular: checked === true ? atual.vincular : false,
+                        pagar: checked === true ? atual.pagar : false,
+                      }))
+                    }
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium">Visualizar boletos e documentos</span>
+                    <span className="block text-xs text-muted-foreground">Libera a lista, os detalhes e os PDFs anexados.</span>
+                  </span>
+                </label>
+
+                <div className="grid gap-3 border-l-2 pl-4 sm:grid-cols-3">
+                  <label className="flex cursor-pointer items-start gap-2">
+                    <Checkbox
+                      checked={acessoBoletos.editar}
+                      disabled={!acessoBoletos.visualizar}
+                      onCheckedChange={(checked) => setAcessoBoletos((atual) => ({ ...atual, editar: checked === true }))}
+                    />
+                    <span className="text-xs"><strong className="block text-sm">Cadastrar e anexar</strong>Inclui a leitura assistida de PDF.</span>
+                  </label>
+                  <label className="flex cursor-pointer items-start gap-2">
+                    <Checkbox
+                      checked={acessoBoletos.vincular}
+                      disabled={!acessoBoletos.visualizar}
+                      onCheckedChange={(checked) => setAcessoBoletos((atual) => ({ ...atual, vincular: checked === true }))}
+                    />
+                    <span className="text-xs"><strong className="block text-sm">Integração financeira</strong>Permite criar e consultar vínculos.</span>
+                  </label>
+                  <label className="flex cursor-pointer items-start gap-2">
+                    <Checkbox
+                      checked={acessoBoletos.pagar}
+                      disabled={!acessoBoletos.visualizar}
+                      onCheckedChange={(checked) => setAcessoBoletos((atual) => ({ ...atual, pagar: checked === true }))}
+                    />
+                    <span className="text-xs"><strong className="block text-sm">Registrar pagamento</strong>Permite confirmar pagamentos.</span>
+                  </label>
+                </div>
+              </div>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-scroll overscroll-contain rounded-lg pr-2 [scrollbar-gutter:stable]">
