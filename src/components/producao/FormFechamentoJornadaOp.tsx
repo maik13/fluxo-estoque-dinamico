@@ -560,7 +560,7 @@ export const FormFechamentoJornadaOp = ({
       } else if (jornadaContexto.concluirOp) {
         toast.success(`Apontamento salvo e ${identificacao} concluída.`);
       } else {
-        toast.success(`Apontamento encerrado dentro da ${identificacao}. A OP ficou livre para o próximo apontamento.`);
+        toast.success(`Dia fechado dentro da ${identificacao}. A OP ficou livre para o próximo apontamento.`);
       }
       await onJornadaFinalizada?.();
     } catch (error) {
@@ -577,7 +577,7 @@ export const FormFechamentoJornadaOp = ({
     <form onSubmit={salvar} className="space-y-6 rounded-lg border bg-card p-5">
       <div>
         <h3 className="text-lg font-semibold">
-          {jornadaContexto.concluirOp ? 'Concluir OP e registrar apontamento' : 'Encerrar apontamento'}
+          {jornadaContexto.concluirOp ? 'Concluir OP e registrar apontamento' : 'Fechar dia e registrar apontamento'}
         </h3>
         <p className="text-sm text-muted-foreground">
           Você está editando o apontamento atualmente aberto desta OP. Os apontamentos já encerrados não são alterados aqui.
@@ -916,7 +916,7 @@ export const FormFechamentoJornadaOp = ({
             ? 'Salvando apontamento e fotos...'
             : jornadaContexto.concluirOp
               ? 'Salvar apontamento e concluir OP'
-              : 'Encerrar apontamento e salvar'}
+              : 'Fechar dia e salvar apontamento'}
         </Button>
       </div>
     </form>

@@ -1,7 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Loader2, Plus } from 'lucide-react';
+import { ClipboardList, Loader2, Plus, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -27,6 +28,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type {
   NovaOrdemProducao,
   ProducaoLocalTipo,
+  ProducaoMembro,
   ProducaoOrdemProducao,
   ProducaoPrioridade,
   ProducaoProcesso,
@@ -93,6 +95,8 @@ export const FormOrdemProducao = ({
       ? ''
       : String(processoAtual.pessoas_necessarias),
   );
+  const [membros, setMembros] = useState<ProducaoMembro[]>([]);
+  const [membrosPlanejadosIds, setMembrosPlanejadosIds] = useState<string[]>([]);
   const [prioridade, setPrioridade] =
     useState<ProducaoPrioridade>(processoAtual.prioridade);
   const [descricao, setDescricao] = useState('');
@@ -104,12 +108,16 @@ export const FormOrdemProducao = ({
   useEffect(() => {
     if (!aberto) return;
     void (async () => {
-      const { data, error } = await (supabase as any)
-        .from('producao_parametros_padrao')
-        .select('id,tipologia,detalhamento,tempo_unitario_horas,tempo_unitario_texto,ritmo_padrao,complexidade,gargalos_criticos')
-        .eq('ativo', true)
-        .order('fonte_linha');
-      if (!error) setParametrosPadrao((data ?? []) as ParametroPadrao[]);
+      const [parametrosResult, membrosResult] = await Promise.all([
+        (supabase as any)
+          .from('producao_parametros_padrao')
+          .select('id,tipologia,detalhamento,tempo_unitario_horas,tempo_unitario_texto,ritmo_padrao,complexidade,gargalos_criticos')
+          .eq('ativo', true)
+          .order('fonte_linha'),
+        supabase.from('producao_membros').select('*').eq('ativo', true).order('nome'),
+      ]);
+      if (!parametrosResult.error) setParametrosPadrao((parametrosResult.data ?? []) as ParametroPadrao[]);
+      if (!membrosResult.error) setMembros((membrosResult.data ?? []) as ProducaoMembro[]);
     })();
   }, [aberto]);
 
@@ -180,7 +188,18 @@ export const FormOrdemProducao = ({
     setProcessoId(processo.id);
     setResponsavel(processo.responsavel_nome_snapshot ?? '');
     setEquipe(processo.pessoas_necessarias == null ? '' : String(processo.pessoas_necessarias));
+    setMembrosPlanejadosIds([]);
     setPrioridade(processo.prioridade);
+  };
+
+  const alternarMembroPlanejado = (membroId: string, checked: boolean) => {
+    const proximos = checked
+      ? [...new Set([...membrosPlanejadosIds, membroId])]
+      : membrosPlanejadosIds.filter((id) => id !== membroId);
+    setMembrosPlanejadosIds(proximos);
+    // Enquanto houver seleção nominal, o total da OP acompanha a equipe escolhida.
+    // Ao limpar a seleção, preservamos o campo para permitir planejamento apenas por quantidade.
+    if (proximos.length > 0) setEquipe(String(proximos.length));
   };
 
   const emitir = async (event: FormEvent) => {
@@ -190,7 +209,7 @@ export const FormOrdemProducao = ({
       toast.error('Selecione a atividade que dará nome à OP.');
       return;
     }
-    const equipeNormalizada = equipe.trim() ? Number(equipe) : null;
+    const equipeNormalizada = membrosPlanejadosIds.length || (equipe.trim() ? Number(equipe) : null);
     const duracaoNormalizada = numero(duracaoHoras);
 
     if (!Number.isFinite(quantidadeNormalizada) || quantidadeNormalizada <= 0) {
@@ -225,6 +244,7 @@ export const FormOrdemProducao = ({
         data_fim_prevista: fim || null,
         local_tipo: localTipo,
         responsavel_nome: responsavel.trim() || null,
+        membros_planejados_ids: membrosPlanejadosIds,
         equipe_prevista: equipeNormalizada,
         descricao: descricao.trim() || null,
         instrucoes: instrucoes.trim() || null,
@@ -241,6 +261,7 @@ export const FormOrdemProducao = ({
       setDuracaoHoras('');
       setDescricao('');
       setInstrucoes('');
+      setMembrosPlanejadosIds([]);
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : 'Não foi possível emitir a OP.',
@@ -446,7 +467,7 @@ export const FormOrdemProducao = ({
               </p>
             </div>
             <div className="space-y-2">
-              <Label>Equipe necessária *</Label>
+              <Label>Quantidade de pessoas na equipe *</Label>
               <Input
                 type="number"
                 min="1"
@@ -456,8 +477,33 @@ export const FormOrdemProducao = ({
                 required
               />
               <p className="text-xs text-muted-foreground">
-                O sistema usará tempo × equipe para ponderar o progresso do projeto.
+                {membrosPlanejadosIds.length > 0
+                  ? `${membrosPlanejadosIds.length} funcionário(s) selecionado(s) abaixo; este total será usado na OP.`
+                  : 'O sistema usará tempo × equipe para ponderar o progresso do projeto.'}
               </p>
+            </div>
+            <div className="space-y-3 sm:col-span-2 rounded-lg border bg-muted/20 p-3">
+              <div>
+                <Label className="flex items-center gap-2"><Users className="h-4 w-4" />Funcionários previstos nesta OP</Label>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Opcional: selecione a equipe que fará esta produção. Ela ficará pré-selecionada ao iniciar a OP, podendo ser ajustada naquele momento.
+                </p>
+              </div>
+              <div className="grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2">
+                {membros.map((membro) => {
+                  const marcado = membrosPlanejadosIds.includes(membro.id);
+                  return (
+                    <label key={membro.id} className="flex cursor-pointer items-start gap-2 rounded-md border bg-background/60 p-2 text-sm hover:bg-muted/30">
+                      <Checkbox
+                        checked={marcado}
+                        onCheckedChange={(checked) => alternarMembroPlanejado(membro.id, checked === true)}
+                      />
+                      <span><span className="font-medium">{membro.nome}</span>{membro.funcao && <span className="block text-xs text-muted-foreground">{membro.funcao}</span>}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {membros.length === 0 && <p className="text-xs text-muted-foreground">Nenhum funcionário ativo está cadastrado na equipe de Produção.</p>}
             </div>
             <div className="space-y-2 sm:col-span-2 rounded-lg border bg-muted/20 p-3">
               <p className="text-sm font-medium">Programação da OP — opcional agora</p>

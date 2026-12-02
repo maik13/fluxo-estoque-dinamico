@@ -46,6 +46,7 @@ export interface ProducaoOrdemProducao {
   duracao_estimada_horas: number | null; esforco_estimado_horas_homem?: number | null;
   data_inicio_prevista: string | null; data_fim_prevista: string | null; data_inicio_real: string | null; data_fim_real: string | null;
   responsavel_id: string | null; responsavel_nome_snapshot: string | null; equipe_prevista: number | null;
+  membros_planejados_ids?: string[];
   prioridade: ProducaoPrioridade; status: ProducaoOrdemStatus; motivo_cancelamento: string | null;
   pendencia_consumo_tinta?: boolean;
   criado_por_id: string | null; criado_por_nome_snapshot: string | null; created_at: string; updated_at: string;
@@ -54,7 +55,7 @@ export interface ProducaoOrdemProducao {
 export interface NovaOrdemProducao {
   processo_id: string; tarefa_id: string; quantidade_planejada: number;
   duracao_estimada_horas: number; data_inicio_prevista?: string | null; data_fim_prevista?: string | null;
-  local_tipo: ProducaoLocalTipo; responsavel_id?: string | null; responsavel_nome?: string | null;
+  local_tipo: ProducaoLocalTipo; responsavel_id?: string | null; responsavel_nome?: string | null; membros_planejados_ids?: string[];
   equipe_prevista: number; instrucoes?: string | null; descricao?: string | null; prioridade?: ProducaoPrioridade;
 }
 
