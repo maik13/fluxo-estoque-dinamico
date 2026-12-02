@@ -3,6 +3,7 @@ import { AlertTriangle, Camera, Clock, Info, Search, Trash2, Upload } from 'luci
 import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -253,9 +254,14 @@ export const FormApontamentoProducaoV2 = ({
       '',
     );
 
-    if (jornadaContexto) {
-      setMembrosIds((atuais) => {
-        if (atuais.length > 0) return atuais;
+    setMembrosIds((atuais) => {
+      if (atuais.length > 0) return atuais;
+
+      const equipePlanejada = (ordemSelecionada.membros_planejados_ids ?? [])
+        .filter((id) => membros.some((membro) => membro.id === id && membro.ativo));
+      if (equipePlanejada.length > 0) return equipePlanejada;
+
+      if (jornadaContexto) {
 
         const responsavelPorId = membros.find(
           (membro) => membro.id === jornadaContexto.responsavelId,
@@ -275,8 +281,10 @@ export const FormApontamentoProducaoV2 = ({
         );
 
         return responsavelPorNome ? [responsavelPorNome.id] : atuais;
-      });
-    }
+      }
+
+      return atuais;
+    });
   }, [jornadaContexto, membros, ordemSelecionada, tarefas]);
 
   useEffect(() => {
@@ -336,18 +344,17 @@ export const FormApontamentoProducaoV2 = ({
 
   const membrosFiltrados = useMemo(() => {
     const termo = buscaMembro.trim().toLocaleLowerCase('pt-BR');
-    if (!termo) return [];
     return membros
-      .filter((membro) => membro.ativo && !membrosIds.includes(membro.id))
+      .filter((membro) => membro.ativo)
       .filter((membro) =>
         [membro.nome, membro.apelido, membro.funcao]
+        !termo ||
           .filter(Boolean)
           .some((valor) =>
             String(valor).toLocaleLowerCase('pt-BR').includes(termo),
           ),
-      )
-      .slice(0, 8);
-  }, [buscaMembro, membros, membrosIds]);
+      );
+  }, [buscaMembro, membros]);
 
   const horariosPersonalizadosAtuais = useMemo<HorarioMembroApontamento[]>(
     () =>
@@ -457,6 +464,14 @@ export const FormApontamentoProducaoV2 = ({
   };
 
   const atualizarHorarioMembro = (
+  const alternarMembro = (membroId: string, selecionado: boolean) => {
+    if (selecionado) {
+      setMembrosIds((atuais) => [...new Set([...atuais, membroId])]);
+      return;
+    }
+    removerMembro(membroId);
+  };
+
     id: string,
     campo: keyof HorarioPersonalizado,
     valor: string,
@@ -1274,26 +1289,21 @@ export const FormApontamentoProducaoV2 = ({
           />
         </div>
 
-        {buscaMembro.trim() && (
-          <div className="max-h-40 overflow-y-auto rounded-md border p-1">
+        <div className="grid max-h-52 gap-2 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
             {membrosFiltrados.map((membro) => (
-              <button
+              <label
                 key={membro.id}
-                type="button"
-                className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-accent"
-                onClick={() => {
-                  setMembrosIds((atuais) => [
-                    ...new Set([...atuais, membro.id]),
-                  ]);
-                  setBuscaMembro('');
-                }}
+                className="flex cursor-pointer items-start gap-2 rounded border bg-background/60 p-2 text-sm hover:bg-accent"
               >
-                {membro.nome}
-                {membro.funcao ? ` · ${membro.funcao}` : ''}
-              </button>
+                <Checkbox
+                  checked={membrosIds.includes(membro.id)}
+                  onCheckedChange={(checked) => alternarMembro(membro.id, checked === true)}
+                />
+                <span><span className="font-medium">{membro.nome}</span>{membro.funcao && <span className="block text-xs text-muted-foreground">{membro.funcao}</span>}</span>
+              </label>
             ))}
-          </div>
-        )}
+          {membrosFiltrados.length === 0 && <p className="col-span-2 p-2 text-sm text-muted-foreground">Nenhum membro encontrado.</p>}
+        </div>
 
         {membrosIds.length > 0 && (
           <div className="space-y-2">

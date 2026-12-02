@@ -213,7 +213,7 @@ export const useOrdensProducao = () => {
       const idsOrdens = ordensBase.map((ordem) => ordem.id);
       const { data: destinosRaw, error: destinosError } = idsOrdens.length > 0
         ? await (supabase.from as any)('producao_ordens_producao')
-            .select('id,project_group_id')
+            .select('id,project_group_id,membros_planejados_ids')
             .in('id', idsOrdens)
         : { data: [], error: null };
 
@@ -222,7 +222,7 @@ export const useOrdensProducao = () => {
       }
 
       const groupIds = Array.from(new Set(
-        ((destinosRaw ?? []) as Array<{ id: string; project_group_id: string | null }>)
+        ((destinosRaw ?? []) as Array<{ id: string; project_group_id: string | null; membros_planejados_ids: string[] | null }>)
           .map((item) => item.project_group_id)
           .filter((id): id is string => Boolean(id)),
       ));
@@ -239,11 +239,12 @@ export const useOrdensProducao = () => {
         ((gruposRaw ?? []) as Array<{ id: string; nome: string }>).map((grupo) => [grupo.id, grupo.nome.trim()]),
       );
       const destinoPorOp = new Map(
-        ((destinosRaw ?? []) as Array<{ id: string; project_group_id: string | null }>).map((item) => [
+        ((destinosRaw ?? []) as Array<{ id: string; project_group_id: string | null; membros_planejados_ids: string[] | null }>).map((item) => [
           item.id,
           {
             project_group_id: item.project_group_id,
             project_group_nome: item.project_group_id ? gruposPorId.get(item.project_group_id) ?? null : null,
+            membros_planejados_ids: item.membros_planejados_ids ?? [],
           },
         ]),
       );
@@ -279,6 +280,7 @@ export const useOrdensProducao = () => {
           ...ordem,
           project_group_id: destino?.project_group_id ?? null,
           project_group_nome: destino?.project_group_nome ?? null,
+          membros_planejados_ids: destino?.membros_planejados_ids ?? [],
           duracao_estimada_horas: estimativa?.duracao_estimada_horas ?? null,
           esforco_estimado_horas_homem:
             estimativa?.esforco_estimado_horas_homem ?? null,
@@ -320,6 +322,7 @@ export const useOrdensProducao = () => {
         p_data_fim_prevista: dados.data_fim_prevista ?? null,
         p_responsavel_id: dados.responsavel_id ?? null,
         p_responsavel_nome: dados.responsavel_nome ?? null,
+        p_membros_planejados: [...new Set(dados.membros_planejados_ids ?? [])],
         p_instrucoes: dados.instrucoes ?? null,
         p_descricao: dados.descricao ?? null,
         p_prioridade: dados.prioridade ?? 'normal',
