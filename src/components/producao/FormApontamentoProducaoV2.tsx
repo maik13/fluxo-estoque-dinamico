@@ -777,7 +777,7 @@ export const FormApontamentoProducaoV2 = ({
         );
       } else if (jornadaContexto) {
         toast.success(
-          `Trabalho encerrado${contexto}. A OP permanece em execução.`,
+          `Dia fechado${contexto}. A OP permanece em execução para o próximo apontamento.`,
         );
       } else {
         toast.success(
@@ -810,7 +810,7 @@ export const FormApontamentoProducaoV2 = ({
           {jornadaContexto
             ? jornadaContexto.concluirOp
               ? 'Finalizar OP e registrar apontamento'
-              : 'Encerrar trabalho e registrar apontamento'
+              : 'Fechar dia e registrar apontamento'
             : 'Novo Apontamento'}
         </h3>
         <p className="text-sm text-muted-foreground">
@@ -1530,7 +1530,7 @@ export const FormApontamentoProducaoV2 = ({
             : jornadaContexto?.concluirOp
               ? 'Salvar apontamento e concluir OP'
               : jornadaContexto
-                ? 'Encerrar trabalho e salvar apontamento'
+                ? 'Fechar dia e salvar apontamento'
                 : 'Salvar como pendente'}
         </Button>
       </div>

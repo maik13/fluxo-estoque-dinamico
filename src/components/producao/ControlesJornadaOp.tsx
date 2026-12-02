@@ -114,7 +114,7 @@ export const ControlesJornadaOp = ({
               ) : (
                 <Play className="mr-2 h-4 w-4" />
               )}
-              Iniciar novo apontamento
+              Iniciar próximo dia
             </Button>
 
             {podeConcluir && (
@@ -131,6 +131,9 @@ export const ControlesJornadaOp = ({
             )}
           </div>
         </PainelExecucao>
+        <p className="px-1 text-[11px] leading-relaxed text-muted-foreground">
+          O próximo apontamento começa em uma nova jornada e utiliza a data atual. A OP só é encerrada ao usar “Concluir OP”.
+        </p>
         <ApontamentosEncerradosOp ordem={ordem} />
       </div>
     );
@@ -250,7 +253,7 @@ export const ControlesJornadaOp = ({
             disabled={descartando}
           >
             <Square className="mr-2 h-4 w-4" />
-            Encerrar apontamento
+            Fechar dia e salvar apontamento
           </Button>
           <Button
             size="sm"
@@ -269,7 +272,7 @@ export const ControlesJornadaOp = ({
         </div>
 
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-          Encerrar cria um apontamento deste período. Descartar remove somente a abertura residual e preserva os apontamentos já salvos.
+          Fechar dia registra somente este período e mantém a OP em execução para o próximo dia. Descartar remove somente a abertura residual e preserva os apontamentos já salvos.
         </p>
       </PainelExecucao>
 
