@@ -117,7 +117,7 @@ export const FormOrdemProducao = ({
         supabase.from('producao_membros').select('*').eq('ativo', true).order('nome'),
       ]);
       if (!parametrosResult.error) setParametrosPadrao((parametrosResult.data ?? []) as ParametroPadrao[]);
-      if (!membrosResult.error) setMembros((membrosResult.data ?? []) as ProducaoMembro[]);
+      if (!membrosResult.error) setMembros((membrosResult.data ?? []) as unknown as ProducaoMembro[]);
     })();
   }, [aberto]);
 

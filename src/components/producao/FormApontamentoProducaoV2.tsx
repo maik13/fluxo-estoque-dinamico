@@ -463,7 +463,6 @@ export const FormApontamentoProducaoV2 = ({
     setMembroHorarioAberto((atual) => (atual === id ? null : atual));
   };
 
-  const atualizarHorarioMembro = (
   const alternarMembro = (membroId: string, selecionado: boolean) => {
     if (selecionado) {
       setMembrosIds((atuais) => [...new Set([...atuais, membroId])]);
@@ -472,6 +471,7 @@ export const FormApontamentoProducaoV2 = ({
     removerMembro(membroId);
   };
 
+  const atualizarHorarioMembro = (
     id: string,
     campo: keyof HorarioPersonalizado,
     valor: string,
