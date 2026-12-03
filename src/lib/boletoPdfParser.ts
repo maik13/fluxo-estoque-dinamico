@@ -64,6 +64,8 @@ const textoAposRotulo = (linhas: string[], rotulo: RegExp, limite = 3) => {
   return null;
 };
 
+const eRotuloTecnico = (texto: string) => /^(?:carteira|cpf\/?cnpj|cnpj\/?cpf|pagador|benefici[aá]rio|cedente|ag[eê]ncia|c[oó]digo|esp[eé]cie|quantidade|valor|vencimento|data\s+do\s+documento|n[º°oúu]mero\s+do\s+documento)\b\s*:?$/i.test(texto.trim());
+
 const limparEntidade = (valor: string | null) => {
   if (!valor) return null;
   const limpo = valor
@@ -73,6 +75,7 @@ const limparEntidade = (valor: string | null) => {
     .replace(/\bnfse\s*:?\b/gi, '')
     .replace(/\b\d[\d./-]*\b/g, '')
     .replace(/\s{2,}/g, ' ')
+    .replace(/[–—-]\s*$/, '')
     .trim();
   const palavras = limpo.match(/[a-zà-ÿ]{2,}/gi) ?? [];
   const letrasIsoladas = limpo.match(/\b[a-zà-ÿ]{1,2}\b/gi) ?? [];
@@ -81,7 +84,8 @@ const limparEntidade = (valor: string | null) => {
   const textoConfiavel = palavras.join('').length >= 5
     && !sequenciaFragmentada
     && !repeticao
-    && letrasIsoladas.length <= palavras.length + 2;
+    && letrasIsoladas.length <= palavras.length + 2
+    && !eRotuloTecnico(limpo);
   return textoConfiavel ? limpo.slice(0, 300) : null;
 };
 
@@ -91,7 +95,8 @@ const extrairFornecedor = (linhas: string[]) => {
     if (!/\bbenefici[aá]rio\b|\bcedente\b/i.test(linha) || /c[oó]digo\s+benefici[aá]rio|responsabilidade\s+do\s+benefici[aá]rio/i.test(linha)) continue;
     const naMesmaLinha = limparEntidade(textoAposRotulo([linha], /(?:benefici[aá]rio|cedente)\s*[:\-]?/i));
     if (naMesmaLinha) return naMesmaLinha;
-    for (let proxima = indice + 1; proxima < Math.min(linhas.length, indice + 4); proxima += 1) {
+    for (let proxima = indice + 1; proxima < Math.min(linhas.length, indice + 9); proxima += 1) {
+      if (/\bpagador\b|(?:data\s+de\s+)?vencimento/i.test(linhas[proxima])) break;
       const candidato = limparEntidade(linhas[proxima]);
       if (candidato) return candidato;
     }
@@ -105,7 +110,7 @@ const extrairPagador = (linhas: string[]) => {
     if (!/\bpagador\b/i.test(linha) || /recibo\s+(?:do|de)\s+pagador/i.test(linha)) continue;
     const naMesmaLinha = limparEntidade(textoAposRotulo([linha], /\bpagador\b\s*[:\-]?/i));
     if (naMesmaLinha) return naMesmaLinha;
-    for (let proxima = indice + 1; proxima < Math.min(linhas.length, indice + 4); proxima += 1) {
+    for (let proxima = indice + 1; proxima < Math.min(linhas.length, indice + 9); proxima += 1) {
       const valor = limparEntidade(linhas[proxima]);
       if (valor) return valor;
     }
@@ -156,6 +161,17 @@ const extrairNumeroDocumento = (linhas: string[]) => {
   return null;
 };
 
+const escolherVencimento = (vencimentoTexto: string | null, linhaDigitavel: LinhaDigitavelLida | null) => {
+  const vencimentoLido = dataBr(vencimentoTexto ?? undefined);
+  const dataDoCicloAtual = linhaDigitavel?.datas.find((data) => data >= '2025-02-22') ?? null;
+  // Se o OCR reconheceu o mês/ano corretos, mas trocou só o dia, a data
+  // verificada pela linha digitável é mais confiável do que um único dígito OCR.
+  if (vencimentoLido && dataDoCicloAtual && vencimentoLido.slice(0, 7) === dataDoCicloAtual.slice(0, 7) && vencimentoLido !== dataDoCicloAtual) {
+    return dataDoCicloAtual;
+  }
+  return vencimentoLido;
+};
+
 /** Extrai somente dados explicitamente presentes no texto já obtido do PDF/OCR. */
 export const parseBoletoTexto = (textoOriginal: string): BoletoExtraido => {
   const linhas = linhasDoTexto(textoOriginal);
@@ -177,7 +193,7 @@ export const parseBoletoTexto = (textoOriginal: string): BoletoExtraido => {
   const numero_documento = extrairNumeroDocumento(linhas);
   const nosso_numero = textoAposRotulo(linhas, /nosso\s+n[úu]mero\s*[:\-]?/i)?.slice(0, 80) || null;
   const valor = moedaBr(valorTexto ?? undefined) ?? linha_digitavel?.valor ?? null;
-  const vencimento = dataBr(vencimentoTexto ?? undefined);
+  const vencimento = escolherVencimento(vencimentoTexto, linha_digitavel);
   const pagador = extrairPagador(linhas);
 
   const camposNaoIdentificados = [

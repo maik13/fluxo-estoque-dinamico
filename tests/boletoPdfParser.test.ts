@@ -51,11 +51,31 @@ CPF/CNPJ: 48.041.996/0001-00
     expect(parseBoletoTexto(boleto)).toMatchObject({
       fornecedor: 'FEDERAÇÃO DOS TRABALHADORES NAS IND. CONST. MÓB. ESTADO PR',
       documento: '76703347000162',
-      pagador: 'BAMBUSA ARQUITETURA LTDA -',
+      pagador: 'BAMBUSA ARQUITETURA LTDA',
       valor: 187,
       vencimento: '2026-12-21',
       numero_documento: 'AUX202611',
       linha_digitavel: { linha: '10499765726000010004400013997390116670000018700' },
+    });
+  });
+
+  it('ignora rótulos técnicos do OCR e corrige apenas o dia divergente da linha digitável', () => {
+    const boleto = `Beneficiário
+Carteira
+CPF/CNPJ:
+FEDERAÇÃO DOS TRABALHADORES NAS IND. CONST. MÓB. ESTADO PR
+76.703.347/0001-62
+Vencimento
+01/12/2026
+Pagador CPF/CNPJ:
+CPF/CNPJ:
+BAMBUSA ARQUITETURA LTDA - 3921
+10499.76572 60000.100044 00013.997390 1 16670000018700`;
+
+    expect(parseBoletoTexto(boleto)).toMatchObject({
+      fornecedor: 'FEDERAÇÃO DOS TRABALHADORES NAS IND. CONST. MÓB. ESTADO PR',
+      pagador: 'BAMBUSA ARQUITETURA LTDA',
+      vencimento: '2026-12-21',
     });
   });
 });
