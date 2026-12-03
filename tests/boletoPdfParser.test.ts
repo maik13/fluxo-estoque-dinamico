@@ -78,4 +78,26 @@ BAMBUSA ARQUITETURA LTDA - 3921
       vencimento: '2026-12-21',
     });
   });
+
+  it('lê boleto fotografado com documento composto por texto e números', () => {
+    const boleto = `SICOOB
+Beneficiário
+NEW SEG CLINICA DE SEGURANCA E MEDICINA DO TRABALH 25.297.829/0001-29
+Vencimento 12/12/2026
+Valor do Documento 179,90
+Dados do Pagador
+Nome do pagador BAMBUSA ARQUITETURA LTDA
+Número do Documento PARCELA 12-12-10
+75691.43402 01146.953300 02460.330109 5 1658000017990`;
+
+    expect(parseBoletoTexto(boleto)).toMatchObject({
+      fornecedor: 'NEW SEG CLINICA DE SEGURANCA E MEDICINA DO TRABALH',
+      documento: '25297829000129',
+      pagador: 'BAMBUSA ARQUITETURA LTDA',
+      valor: 179.9,
+      vencimento: '2026-12-12',
+      numero_documento: 'PARCELA 12-12-10',
+      linha_digitavel: { linha: '7569143402011469533000246033010951658000017990' },
+    });
+  });
 });

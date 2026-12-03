@@ -34,11 +34,31 @@ const textoPareceLegivel = (texto:string) => {
 
 const prepararImagemParaOcr=(contexto:CanvasRenderingContext2D,largura:number,altura:number)=>{
  const imagem=contexto.getImageData(0,0,largura,altura);
+ const histograma=new Uint32Array(256);
+ let somaTotal=0;
+ for(let indice=0;indice<imagem.data.length;indice+=4){
+  const brilho=Math.round(imagem.data[indice]*.299+imagem.data[indice+1]*.587+imagem.data[indice+2]*.114);
+  histograma[brilho]+=1;
+  somaTotal+=brilho;
+ }
+ // Otsu calcula o corte a partir da imagem. Diferente de um valor fixo, ele
+ // funciona tanto para PDFs brancos quanto para fotos amareladas de WhatsApp.
+ const total=largura*altura;
+ let somaFundo=0,pesoFundo=0,melhorVariacao=-1,limite=128;
+ for(let tom=0;tom<256;tom+=1){
+  pesoFundo+=histograma[tom];
+  if(!pesoFundo)continue;
+  const pesoFrente=total-pesoFundo;
+  if(!pesoFrente)break;
+  somaFundo+=tom*histograma[tom];
+  const mediaFundo=somaFundo/pesoFundo;
+  const mediaFrente=(somaTotal-somaFundo)/pesoFrente;
+  const variacao=pesoFundo*pesoFrente*(mediaFundo-mediaFrente)**2;
+  if(variacao>melhorVariacao){melhorVariacao=variacao;limite=tom}
+ }
  for(let indice=0;indice<imagem.data.length;indice+=4){
   const brilho=imagem.data[indice]*.299+imagem.data[indice+1]*.587+imagem.data[indice+2]*.114;
-  // O boleto é impresso em preto sobre fundo claro. Remover o cinza da
-  // rasterização preserva os caracteres pequenos e melhora o OCR.
-  const tom=brilho>190?255:0;
+  const tom=brilho>limite?255:0;
   imagem.data[indice]=tom;imagem.data[indice+1]=tom;imagem.data[indice+2]=tom;
  }
  contexto.putImageData(imagem,0,0);

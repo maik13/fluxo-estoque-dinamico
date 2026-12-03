@@ -70,6 +70,7 @@ const limparEntidade = (valor: string | null) => {
   if (!valor) return null;
   const limpo = valor
     .replace(/^(?:cpf\/?cnpj|ag[eê]ncia\s*\/?\s*c[oó]digo).*$/i, '')
+    .replace(/^(?:nome\s+(?:do|da)\s+)?(?:pagador|sacado)\s*[:\-]?\s*/i, '')
     .replace(/\s+(?:cpf\/?cnpj|data\s+do\s+documento|pagador|vencimento|nosso\s+n[úu]mero)\b.*$/i, '')
     .replace(/\s+\d{2}\.\d{3}\.\d{3}[/-]\d{4}[/-]\d{2}\b.*$/, '')
     .replace(/\bnfse\s*:?\b/gi, '')
@@ -146,16 +147,17 @@ const extrairLinhaDigitavel = (texto: string) => {
 };
 
 const extrairNumeroDocumento = (linhas: string[]) => {
+  const padraoNumero = /\b(?:[a-z]{2,}(?:[\s-]*\d[\da-z/-]*)+|\d{3,12})\b(?:\s+NFSe\s*:\s*\d+)?/i;
   for (let indice = 0; indice < linhas.length; indice += 1) {
     if (!/\bn[º°o]\s*do\s+documento\b|\bn[úu]mero\s+do\s+documento\b/i.test(linhas[indice])) continue;
     const naMesmaLinha = textoAposRotulo([linhas[indice]], /(?:n[º°o]\s*do\s+documento|n[úu]mero\s+do\s+documento)\s*[:\-]?/i);
     if (naMesmaLinha && /\d/.test(naMesmaLinha)) {
-      const numero = naMesmaLinha.match(/\b(?:[a-z]{2,}\d[\da-z/-]*|\d{3,12})\b(?:\s+NFSe\s*:\s*\d+)?/i)?.[0];
+      const numero = naMesmaLinha.match(padraoNumero)?.[0];
       if (numero) return numero;
     }
     const proxima = linhas[indice + 1] ?? '';
     const semDatas = proxima.replace(/^\d{1,2}[/-]\d{1,2}[/-]\d{4}\s+/, '').replace(/\s+\d{1,2}[/-]\d{1,2}[/-]\d{4}$/, '');
-    const numero = semDatas.match(/\b(?:[a-z]{2,}\d[\da-z/-]*|\d{3,12})\b(?:\s+NFSe\s*:\s*\d+)?/i)?.[0];
+    const numero = semDatas.match(padraoNumero)?.[0];
     if (numero) return numero;
   }
   return null;
