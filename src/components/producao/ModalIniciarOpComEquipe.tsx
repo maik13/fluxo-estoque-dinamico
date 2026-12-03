@@ -45,9 +45,13 @@ export const ModalIniciarOpComEquipe = ({
       setBusca('');
       return;
     }
-    setSelecionados([]);
+    setSelecionados(
+      (ordem.membros_planejados_ids ?? []).filter((id) =>
+        membros.some((membro) => membro.id === id) && !ocupacoes[id],
+      ),
+    );
     setBusca('');
-  }, [ordem]);
+  }, [ordem, membros, ocupacoes]);
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLocaleLowerCase('pt-BR');
