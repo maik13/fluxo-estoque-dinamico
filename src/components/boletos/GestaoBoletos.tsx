@@ -15,7 +15,34 @@ import { BellRing, Settings2 } from 'lucide-react';
 const db=supabase as any;
 pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorkerUrl;
 
-const textoLegivel = (texto:string) => texto.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(/\s+/g, ' ').trim();
+// Mantém as linhas do PDF/OCR. O parser usa os rótulos de cada linha para não
+// confundir beneficiário, pagador e descrição quando o documento é escaneado.
+const textoLegivel = (texto:string) => texto
+ .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '')
+ .replace(/\r\n?/g, '\n')
+ .replace(/[^\S\r\n]+/g, ' ')
+ .replace(/\n{3,}/g, '\n\n')
+ .trim();
+
+const textoPareceLegivel = (texto:string) => {
+ const compacto=texto.replace(/\s/g,'');
+ if(compacto.length<40)return false;
+ const letras=(texto.match(/[A-Za-zÀ-ÿ]/g)||[]).length;
+ const estranhos=(texto.match(/[^\w\sÀ-ÿ.,;:/()\-R$]/g)||[]).length;
+ return letras>=16&&estranhos<=Math.max(4,compacto.length*.08);
+};
+
+const prepararImagemParaOcr=(contexto:CanvasRenderingContext2D,largura:number,altura:number)=>{
+ const imagem=contexto.getImageData(0,0,largura,altura);
+ for(let indice=0;indice<imagem.data.length;indice+=4){
+  const brilho=imagem.data[indice]*.299+imagem.data[indice+1]*.587+imagem.data[indice+2]*.114;
+  // O boleto é impresso em preto sobre fundo claro. Remover o cinza da
+  // rasterização preserva os caracteres pequenos e melhora o OCR.
+  const tom=brilho>190?255:0;
+  imagem.data[indice]=tom;imagem.data[indice+1]=tom;imagem.data[indice+2]=tom;
+ }
+ contexto.putImageData(imagem,0,0);
+};
 
 const extrairTextoNativo = async (pdf:any) => {
  let texto='';
@@ -38,21 +65,24 @@ const extrairTextoNativo = async (pdf:any) => {
 const extrairTextoPorOcr = async (pdf:any) => {
  const worker=await createWorker('por+eng');
  try{
+  await worker.setParameters({tessedit_pageseg_mode:'11',preserve_interword_spaces:'1'} as any);
   const paginas:string[]=[];
-  for(let paginaNumero=1;paginaNumero<=Math.min(pdf.numPages,3);paginaNumero+=1){
+  for(let paginaNumero=1;paginaNumero<=Math.min(pdf.numPages,2);paginaNumero+=1){
    const pagina=await pdf.getPage(paginaNumero);
    const viewportBase=pagina.getViewport({scale:1});
-   const escala=Math.min(2.5,1800/Math.max(viewportBase.width,1));
+   const escala=Math.min(3.5,3200/Math.max(viewportBase.width,1));
    const viewport=pagina.getViewport({scale:escala});
    const canvas=document.createElement('canvas');
    canvas.width=Math.ceil(viewport.width);
    canvas.height=Math.ceil(viewport.height);
    const contexto=canvas.getContext('2d',{alpha:false});
    if(!contexto)throw new Error('Não foi possível preparar o PDF para OCR.');
+   contexto.imageSmoothingEnabled=false;
    contexto.fillStyle='#fff';
    contexto.fillRect(0,0,canvas.width,canvas.height);
    await pagina.render({canvasContext:contexto,viewport}).promise;
-   const resultado=await worker.recognize(canvas.toDataURL('image/jpeg',.9));
+   prepararImagemParaOcr(contexto,canvas.width,canvas.height);
+   const resultado=await worker.recognize(canvas.toDataURL('image/png'));
    const texto=textoLegivel(resultado.data.text||'');
    if(texto)paginas.push(texto);
    pagina.cleanup();
@@ -102,7 +132,7 @@ export function GestaoBoletos({abrirAlertasToken=0}:{abrirAlertasToken?:number})
  const set=(k:keyof typeof initial,v:string)=>setForm(f=>({...f,[k]:v}));
  const salvar=()=>executar(async()=>{if(!form.fornecedor.trim()||!form.empresa.trim()||!form.descricao.trim())throw new Error('Preencha fornecedor, empresa e descrição');const ps=gerarParcelas(Number(form.valor),Number(form.n),form.vencimento,Number(form.intervalo));let linha:string|null=null;if(form.linha){if(ps.length!==1)throw new Error('Uma linha digitável por parcela');linha=lerLinhaDigitavel(form.linha).linha}const grupo=crypto.randomUUID();const {error}=await db.from('boletos_compromissos').insert(ps.map(p=>({...p,vencimento_original:p.vencimento,grupo,fornecedor:form.fornecedor.trim(),documento:form.documento||null,descricao:form.descricao.trim(),empresa:form.empresa.trim(),categoria:form.categoria||null,centro_custo:form.centro_custo||null,forma:form.forma,linha_digitavel:linha,observacoes:form.observacoes||null})));if(error)throw error;setForm(initial);setTab('abertos');toast.success('Compromisso cadastrado')});
  const ler=()=>{try{const r=lerLinhaDigitavel(form.linha);set('linha',r.linha);if(r.valor)set('valor',String(r.valor));toast.info(r.datas.length>1?'Fator de vencimento ambíguo: '+r.datas.map(dataBr).join(' ou ')+'. Confirme no documento.':r.datas.length?'Vencimento codificado: '+dataBr(r.datas[0])+'. Confirme no documento.':'O código não contém vencimento.')}catch(e:any){toast.error(e.message)}};
- const lerPdf=async(files:FileList|null)=>{const arquivo=files?.[0];if(!arquivo)return;if(arquivo.type!=='application/pdf'||arquivo.size>10485760){toast.error('Selecione um PDF de até 10 MB');return}setBusy(true);try{const pdf=await pdfjsLib.getDocument({data:await arquivo.arrayBuffer()}).promise;let texto=await extrairTextoNativo(pdf);let lido=parseBoletoTexto(texto);let ocr=false;if(texto.length<40||(!lido.fornecedor&&!lido.valor&&!lido.vencimento&&!lido.linha_digitavel)){toast.info('Este PDF não possui texto legível. Fazendo a leitura por OCR...');texto=await extrairTextoPorOcr(pdf);lido=parseBoletoTexto(texto);ocr=true}setForm(f=>{const fornecedor=lido.fornecedor||f.fornecedor;return {...f,fornecedor,documento:lido.documento||f.documento,empresa:lido.pagador||f.empresa,valor:lido.valor?String(lido.valor):f.valor,vencimento:lido.vencimento||f.vencimento,linha:lido.linha_digitavel?.linha||f.linha,descricao:lido.numero_documento?`Boleto ${lido.numero_documento}`:f.descricao||`Boleto — ${fornecedor||'sem número do documento'}`}});setLeituraPdf({arquivo:arquivo.name,faltando:lido.camposNaoIdentificados,ocr});toast.success(ocr?'Leitura por OCR concluída. Confira os campos antes de cadastrar.':'Leitura concluída. Confira os campos antes de cadastrar.')}catch(error:any){console.error('Falha na leitura do PDF de boleto:',error);toast.error(error?.message||'Não foi possível ler este PDF. Use o cadastro manual ou tente outro arquivo.')}finally{setBusy(false)}};
+ const lerPdf=async(files:FileList|null)=>{const arquivo=files?.[0];if(!arquivo)return;if(arquivo.type!=='application/pdf'||arquivo.size>10485760){toast.error('Selecione um PDF de até 10 MB');return}setBusy(true);try{const pdf=await pdfjsLib.getDocument({data:await arquivo.arrayBuffer()}).promise;let texto=await extrairTextoNativo(pdf);let lido=parseBoletoTexto(texto);let ocr=false;const dadosMinimos=Boolean(lido.valor&&lido.vencimento&&(lido.fornecedor||lido.pagador));if(!textoPareceLegivel(texto)||!dadosMinimos){toast.info('Este PDF não possui texto legível. Fazendo a leitura por OCR...');texto=await extrairTextoPorOcr(pdf);lido=parseBoletoTexto(texto);ocr=true}setForm(f=>{const fornecedor=lido.fornecedor||f.fornecedor;return {...f,fornecedor,documento:lido.documento||f.documento,empresa:lido.pagador||f.empresa,valor:lido.valor?String(lido.valor):f.valor,vencimento:lido.vencimento||f.vencimento,linha:lido.linha_digitavel?.linha||f.linha,descricao:lido.numero_documento?`Boleto ${lido.numero_documento}`:f.descricao||`Boleto — ${fornecedor||'sem número do documento'}`}});setLeituraPdf({arquivo:arquivo.name,faltando:lido.camposNaoIdentificados,ocr});toast.success(ocr?'Leitura por OCR concluída. Confira os campos antes de cadastrar.':'Leitura concluída. Confira os campos antes de cadastrar.')}catch(error:any){console.error('Falha na leitura do PDF de boleto:',error);toast.error(error?.message||'Não foi possível ler este PDF. Use o cadastro manual ou tente outro arquivo.')}finally{setBusy(false)}};
  const pesquisar=()=>executar(async()=>{const {data,error}=await db.rpc('boletos_candidatos',{p_busca:termo});if(error)throw error;setCandidatos(data||[])});
  const vincular=(c:Candidato)=>{if(!atual||!window.confirm('Confirma o vínculo entre '+atual.fornecedor+' e '+c.descricao+'? Confira valor, vencimento e parcela.'))return;void executar(async()=>{const {error}=await db.rpc('boletos_vincular',{p_boleto:atual.id,p_lancamento:c.id});if(error)throw error;setCandidatos([]);toast.success('Vínculo registrado')})};
  const registrar=()=>{if(!atual||!window.confirm('Confirma a ação '+acao+' para este compromisso?'))return;void executar(async()=>{const {error}=await db.rpc('boletos_acao',{p_id:atual.id,p_acao:acao,p_data:dataAcao||null,p_valor:acao==='pagar'?Number(valorAcao):null,p_motivo:motivo||null});if(error)throw error;toast.success(acao==='pagar'?'Baixa registrada':acao==='cancelar'?'Boleto cancelado/inativado':'Ação registrada');setMotivo('');setAcao('')})};

@@ -32,4 +32,30 @@ BAMBUSA ARQUITETURA LTDA - CNPJ: 48.041.996/0001-00
       linha_digitavel: { linha: '00190000090143138800600064123177116530000181177' },
     });
   });
+
+  it('mantém rótulos em linhas separadas ao processar boleto escaneado por OCR', () => {
+    const boleto = `Beneficiário
+FEDERAÇÃO DOS TRABALHADORES NAS IND. CONST. MÓB. ESTADO PR
+CPF/CNPJ 76.703.347/0001-62
+Vencimento
+21/12/2026
+Número do Documento
+AUX202611
+(=) Valor do Documento
+187,00
+Pagador
+BAMBUSA ARQUITETURA LTDA - 3921
+CPF/CNPJ: 48.041.996/0001-00
+10499.76572 60000.100044 00013.997390 1 16670000018700`;
+
+    expect(parseBoletoTexto(boleto)).toMatchObject({
+      fornecedor: 'FEDERAÇÃO DOS TRABALHADORES NAS IND. CONST. MÓB. ESTADO PR',
+      documento: '76703347000162',
+      pagador: 'BAMBUSA ARQUITETURA LTDA -',
+      valor: 187,
+      vencimento: '2026-12-21',
+      numero_documento: 'AUX202611',
+      linha_digitavel: { linha: '10499765726000010004400013997390116670000018700' },
+    });
+  });
 });

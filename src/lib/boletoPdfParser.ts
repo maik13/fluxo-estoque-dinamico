@@ -74,7 +74,15 @@ const limparEntidade = (valor: string | null) => {
     .replace(/\b\d[\d./-]*\b/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
-  return /[a-zà-ÿ]{3}/i.test(limpo) ? limpo.slice(0, 300) : null;
+  const palavras = limpo.match(/[a-zà-ÿ]{2,}/gi) ?? [];
+  const letrasIsoladas = limpo.match(/\b[a-zà-ÿ]{1,2}\b/gi) ?? [];
+  const sequenciaFragmentada = /(?:\b[a-zà-ÿ]{1,2}\b\s*){4,}/i.test(limpo);
+  const repeticao = /([a-zà-ÿ])\1{3,}/i.test(limpo);
+  const textoConfiavel = palavras.join('').length >= 5
+    && !sequenciaFragmentada
+    && !repeticao
+    && letrasIsoladas.length <= palavras.length + 2;
+  return textoConfiavel ? limpo.slice(0, 300) : null;
 };
 
 const extrairFornecedor = (linhas: string[]) => {
@@ -137,12 +145,12 @@ const extrairNumeroDocumento = (linhas: string[]) => {
     if (!/\bn[º°o]\s*do\s+documento\b|\bn[úu]mero\s+do\s+documento\b/i.test(linhas[indice])) continue;
     const naMesmaLinha = textoAposRotulo([linhas[indice]], /(?:n[º°o]\s*do\s+documento|n[úu]mero\s+do\s+documento)\s*[:\-]?/i);
     if (naMesmaLinha && /\d/.test(naMesmaLinha)) {
-      const numero = naMesmaLinha.match(/\b\d{3,12}\b(?:\s+NFSe\s*:\s*\d+)?/i)?.[0];
+      const numero = naMesmaLinha.match(/\b(?:[a-z]{2,}\d[\da-z/-]*|\d{3,12})\b(?:\s+NFSe\s*:\s*\d+)?/i)?.[0];
       if (numero) return numero;
     }
     const proxima = linhas[indice + 1] ?? '';
     const semDatas = proxima.replace(/^\d{1,2}[/-]\d{1,2}[/-]\d{4}\s+/, '').replace(/\s+\d{1,2}[/-]\d{1,2}[/-]\d{4}$/, '');
-    const numero = semDatas.match(/\b\d{3,12}\b(?:\s+NFSe\s*:\s*\d+)?/i)?.[0];
+    const numero = semDatas.match(/\b(?:[a-z]{2,}\d[\da-z/-]*|\d{3,12})\b(?:\s+NFSe\s*:\s*\d+)?/i)?.[0];
     if (numero) return numero;
   }
   return null;
