@@ -347,8 +347,8 @@ export const FormApontamentoProducaoV2 = ({
     return membros
       .filter((membro) => membro.ativo)
       .filter((membro) =>
-        [membro.nome, membro.apelido, membro.funcao]
         !termo ||
+        [membro.nome, membro.apelido, membro.funcao]
           .filter(Boolean)
           .some((valor) =>
             String(valor).toLocaleLowerCase('pt-BR').includes(termo),
