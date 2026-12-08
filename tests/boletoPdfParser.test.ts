@@ -100,4 +100,46 @@ Número do Documento PARCELA 12-12-10
       linha_digitavel: { linha: '7569143402011469533000246033010951658000017990' },
     });
   });
+
+  it('lê guia do FGTS Digital sem linha digitável bancária', () => {
+    const guia = `GFD - Guia do FGTS Digital
+CPF/CNPJ do Empregador 48.041.996/0001-00
+Nome/Razão Social do Empregador BAMBUSA ARQUITETURA LTDA
+Identificador 0126120877727964-0
+Tag 48041996 11/2026 MENSAL
+Competência 11/2026
+Pagar este documento até 18/12/2026
+Valor a Recolher 3.198,78`;
+
+    expect(parseBoletoTexto(guia)).toMatchObject({
+      fornecedor: 'FGTS Digital',
+      documento: '48041996000100',
+      pagador: 'BAMBUSA ARQUITETURA LTDA',
+      descricao: 'Guia do FGTS Digital · 11/2026',
+      valor: 3198.78,
+      vencimento: '2026-12-18',
+    });
+  });
+
+  it('lê DARF DCTFWeb com código de arrecadação', () => {
+    const darf = `Documento de Arrecadação de Receitas Federais
+CNPJ 48.041.996/0001-00
+Razão Social BAMBUSA ARQUITETURA LTDA
+Período de Apuração Novembro/2026
+Data de Vencimento 18/12/2026
+Número do Documento 07.16.26342.8757093-6
+Valor Total do Documento 11.007,98
+85820000110 0 07980385263 5 52071626342 0 87570936569 4`;
+
+    expect(parseBoletoTexto(darf)).toMatchObject({
+      fornecedor: 'Receita Federal do Brasil',
+      documento: '48041996000100',
+      pagador: 'BAMBUSA ARQUITETURA LTDA',
+      descricao: 'DARF DCTFWeb · Novembro/2026',
+      valor: 11007.98,
+      vencimento: '2026-12-18',
+      numero_documento: '07.16.26342.8757093-6',
+      linha_digitavel: { linha: '858200001100079803852635520716263420875709365694' },
+    });
+  });
 });

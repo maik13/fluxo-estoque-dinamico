@@ -11,6 +11,7 @@ export type BoletoExtraido = {
   numero_documento: string | null;
   nosso_numero: string | null;
   pagador: string | null;
+  descricao: string | null;
   camposNaoIdentificados: string[];
 };
 
@@ -147,7 +148,7 @@ const extrairLinhaDigitavel = (texto: string) => {
 };
 
 const extrairNumeroDocumento = (linhas: string[]) => {
-  const padraoNumero = /\b(?:[a-z]{2,}(?:[\s-]*\d[\da-z/-]*)+|\d{3,12})\b(?:\s+NFSe\s*:\s*\d+)?/i;
+  const padraoNumero = /\b(?:[a-z]{2,}(?:[\s-]*\d[\da-z/-]*)+|\d{2,}(?:[.-]\d{2,}){2,}(?:-\d)?|\d{3,12})\b(?:\s+NFSe\s*:\s*\d+)?/i;
   for (let indice = 0; indice < linhas.length; indice += 1) {
     if (!/\bn[º°o]\s*do\s+documento\b|\bn[úu]mero\s+do\s+documento\b/i.test(linhas[indice])) continue;
     const naMesmaLinha = textoAposRotulo([linhas[indice]], /(?:n[º°o]\s*do\s+documento|n[úu]mero\s+do\s+documento)\s*[:\-]?/i);
@@ -161,6 +162,25 @@ const extrairNumeroDocumento = (linhas: string[]) => {
     if (numero) return numero;
   }
   return null;
+};
+
+const extrairEntidadePorRotulo = (linhas: string[], rotulo: RegExp) => {
+  for (let indice = 0; indice < linhas.length; indice += 1) {
+    if (!rotulo.test(linhas[indice])) continue;
+    const naMesmaLinha = limparEntidade(textoAposRotulo([linhas[indice]], rotulo));
+    if (naMesmaLinha) return naMesmaLinha;
+    for (let proxima = indice + 1; proxima < Math.min(linhas.length, indice + 4); proxima += 1) {
+      const entidade = limparEntidade(linhas[proxima]);
+      if (entidade) return entidade;
+    }
+  }
+  return null;
+};
+
+const extrairCompetencia = (linhas: string[], texto: string) => {
+  const rotulo = /(?:compet[eê]ncia|per[ií]odo\s+de\s+apura[cç][aã]o)/i;
+  const porLinha = procurarDepoisDoRotulo(linhas, rotulo, /(?:[a-zç]+\/?\d{4}|\d{1,2}\/\d{4})/i);
+  return porLinha ?? texto.match(/(?:compet[eê]ncia|per[ií]odo\s+de\s+apura[cç][aã]o)\s*[:\-]?\s*([a-zç]+\/?\d{4}|\d{1,2}\/\d{4})/i)?.[1] ?? null;
 };
 
 const escolherVencimento = (vencimentoTexto: string | null, linhaDigitavel: LinhaDigitavelLida | null) => {
@@ -179,6 +199,8 @@ export const parseBoletoTexto = (textoOriginal: string): BoletoExtraido => {
   const linhas = linhasDoTexto(textoOriginal);
   const texto = normalizarEspacos(textoOriginal);
   const linha_digitavel = extrairLinhaDigitavel(textoOriginal);
+  const guiaFgts = /\bGFD\b|guia\s+do\s+fgts\s+digital|\bfgts\s+digital\b/i.test(texto);
+  const darf = /documento\s+de\s+arrecada[cç][aã]o\s+de\s+receitas\s+federais|\bdarf\b|receita\s+federal/i.test(texto);
   const fornecedorEncontrado = extrairFornecedor(linhas);
   const rotuloFornecedorIndice = linhas.findIndex((linha) => /\bbenefici[aá]rio\b|\bcedente\b/i.test(linha) && !/c[oó]digo\s+benefici[aá]rio|responsabilidade\s+do\s+benefici[aá]rio/i.test(linha));
   const fornecedorIndice = fornecedorEncontrado ? linhas.findIndex((linha) => linha.toLocaleLowerCase('pt-BR').includes(fornecedorEncontrado.toLocaleLowerCase('pt-BR'))) : -1;
@@ -186,17 +208,23 @@ export const parseBoletoTexto = (textoOriginal: string): BoletoExtraido => {
   const contextoDoBeneficiario = rotuloFornecedorIndice >= 0 ? linhas.slice(rotuloFornecedorIndice, rotuloFornecedorIndice + 4).join(' ') : contextoFornecedor;
   const documento = contextoDoBeneficiario.match(/\b\d{2}\.\d{3}\.\d{3}[/-]\d{4}[/-]\d{2}\b/)?.[0]?.replace(/\D/g, '')
     || contextoFornecedor.match(/(?:CNPJ|CPF)\s*[:\-]?\s*([\d./-]{11,18})/i)?.[1]?.replace(/\D/g, '')
+    || texto.match(/(?:CPF\/?CNPJ|CNPJ)(?:\s+(?:do|da)\s+(?:empregador|empresa))?\s*[:\-]?\s*([\d./-]{11,18})/i)?.[1]?.replace(/\D/g, '')
     || null;
-  const fornecedor = fornecedorEncontrado ?? entidadeProximaAoDocumento(linhas, documento);
+  const fornecedor = guiaFgts ? 'FGTS Digital' : darf ? 'Receita Federal do Brasil' : fornecedorEncontrado ?? entidadeProximaAoDocumento(linhas, documento);
   const banco = texto.match(/\b(banco\s+(?:do\s+)?[a-zà-ÿ ]{2,80})\b/i)?.[1]?.trim() || null;
-  const valorTexto = procurarDepoisDoRotulo(linhas, /(?:\(=\)\s*)?valor\s+do\s+documento|total\s+a\s+pagar/i, /R?\$?\s*[\d.]+,\d{2}/);
-  const vencimentoTexto = procurarDepoisDoRotulo(linhas, /(?:data\s+de\s+)?vencimento/i, /\d{1,2}[/-]\d{1,2}[/-]\d{4}/);
+  const valorTexto = procurarDepoisDoRotulo(linhas, /(?:\(=\)\s*)?valor\s+(?:total\s+)?do\s+documento|total\s+a\s+pagar|valor\s+a\s+recolher|total\s+da\s+guia/i, /R?\$?\s*[\d.]+,\d{2}/);
+  const vencimentoTexto = procurarDepoisDoRotulo(linhas, /(?:data\s+de\s+)?vencimento|pagar\s+este\s+documento\s+at[eé]|pagar\s+at[eé]/i, /\d{1,2}[/-]\d{1,2}[/-]\d{4}/);
   const emissaoTexto = procurarDepoisDoRotulo(linhas, /(?:emiss[aã]o|data\s+do\s+documento)/i, /\d{1,2}[/-]\d{1,2}[/-]\d{4}/);
   const numero_documento = extrairNumeroDocumento(linhas);
   const nosso_numero = textoAposRotulo(linhas, /nosso\s+n[úu]mero\s*[:\-]?/i)?.slice(0, 80) || null;
   const valor = moedaBr(valorTexto ?? undefined) ?? linha_digitavel?.valor ?? null;
   const vencimento = escolherVencimento(vencimentoTexto, linha_digitavel);
-  const pagador = extrairPagador(linhas);
+  const pagadorEspecial = extrairEntidadePorRotulo(linhas, /(?:nome\s*\/?\s*raz[aã]o\s+social\s+do\s+empregador|raz[aã]o\s+social|nome\s+do\s+pagador)/i);
+  const pagador = extrairPagador(linhas) ?? pagadorEspecial ?? ((guiaFgts || darf) ? entidadeProximaAoDocumento(linhas, documento) : null);
+  const competencia = extrairCompetencia(linhas, texto);
+  const descricao = guiaFgts ? `Guia do FGTS Digital${competencia ? ` · ${competencia}` : ''}`
+    : darf ? `DARF DCTFWeb${competencia ? ` · ${competencia}` : ''}`
+      : null;
 
   const camposNaoIdentificados = [
     !fornecedor && 'beneficiário', !documento && 'CNPJ/CPF', !banco && 'banco emissor', !valor && 'valor',
@@ -205,6 +233,6 @@ export const parseBoletoTexto = (textoOriginal: string): BoletoExtraido => {
 
   return {
     fornecedor, documento, banco, valor, vencimento, emissao: dataBr(emissaoTexto ?? undefined), linha_digitavel,
-    numero_documento, nosso_numero, pagador, camposNaoIdentificados,
+    numero_documento, nosso_numero, pagador, descricao, camposNaoIdentificados,
   };
 };
