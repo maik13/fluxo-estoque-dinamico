@@ -32,6 +32,28 @@ const moedaBr = (texto: string | undefined) => {
   return Number.isFinite(valor) && valor > 0 ? valor : null;
 };
 
+const cnpjValido = (valor: string) => {
+  if (!/^\d{14}$/.test(valor) || /^(\d)\1{13}$/.test(valor)) return false;
+  const calcularDigito = (base: string) => {
+    const pesos = base.length === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const soma = base.split('').reduce((total, digito, indice) => total + Number(digito) * pesos[indice], 0);
+    const resto = soma % 11;
+    return String(resto < 2 ? 0 : 11 - resto);
+  };
+  return calcularDigito(valor.slice(0, 12)) === valor[12] && calcularDigito(valor.slice(0, 13)) === valor[13];
+};
+
+const extrairCnpj = (linhas: string[]) => {
+  for (const linha of linhas) {
+    const candidatas = linha.match(/\b(?:\d[.\s/-]?){13}\d\b/g) ?? [];
+    for (const candidata of candidatas) {
+      const cnpj = candidata.replace(/\D/g, '');
+      if (cnpjValido(cnpj)) return cnpj;
+    }
+  }
+  return null;
+};
+
 const linhasDoTexto = (texto: string) => texto
   .split(/\r?\n/)
   .map(normalizarEspacos)
@@ -177,6 +199,23 @@ const extrairEntidadePorRotulo = (linhas: string[], rotulo: RegExp) => {
   return null;
 };
 
+// Nas guias do FGTS Digital o OCR pode separar "Nome/Razão Social do
+// Empregador" em várias linhas ou perder parte desse rótulo. A razão social,
+// porém, normalmente preserva o sufixo jurídico; ele é um segundo sinal que
+// evita deixar a empresa pagadora vazia sem inventar um nome.
+const extrairEmpresaPorSufixoJuridico = (linhas: string[]) => {
+  const sufixo = /\b(?:ltda\.?|limitada|s\.?\s*a\.?|s\/a|eireli|mei|me)\b/i;
+  for (const linha of linhas) {
+    if (!sufixo.test(linha)) continue;
+    const semRotulo = linha
+      .replace(/.*?(?:nome\s*\/?\s*raz[aã]o\s+social(?:\s+do)?|raz[aã]o\s+social(?:\s+do)?|nome\s+do|dados\s+do)\s*/i, '')
+      .replace(/^(?:empregador|empresa)\s*[:\-]?\s*/i, '');
+    const entidade = limparEntidade(semRotulo);
+    if (entidade && sufixo.test(entidade)) return entidade;
+  }
+  return null;
+};
+
 const extrairCompetencia = (linhas: string[], texto: string) => {
   const rotulo = /(?:compet[eê]ncia|per[ií]odo\s+de\s+apura[cç][aã]o)/i;
   const porLinha = procurarDepoisDoRotulo(linhas, rotulo, /(?:[a-zç]+\/?\d{4}|\d{1,2}\/\d{4})/i);
@@ -208,7 +247,8 @@ export const parseBoletoTexto = (textoOriginal: string): BoletoExtraido => {
   const contextoDoBeneficiario = rotuloFornecedorIndice >= 0 ? linhas.slice(rotuloFornecedorIndice, rotuloFornecedorIndice + 4).join(' ') : contextoFornecedor;
   const documento = contextoDoBeneficiario.match(/\b\d{2}\.\d{3}\.\d{3}[/-]\d{4}[/-]\d{2}\b/)?.[0]?.replace(/\D/g, '')
     || contextoFornecedor.match(/(?:CNPJ|CPF)\s*[:\-]?\s*([\d./-]{11,18})/i)?.[1]?.replace(/\D/g, '')
-    || texto.match(/(?:CPF\/?CNPJ|CNPJ)(?:\s+(?:do|da)\s+(?:empregador|empresa))?\s*[:\-]?\s*([\d./-]{11,18})/i)?.[1]?.replace(/\D/g, '')
+    || texto.match(/(?:CPF\s*\/?\s*CNPJ|CNPJ)(?:\s+(?:do|da)\s+(?:empregador|empresa))?\s*[:\-]?\s*([\d./-]{11,18})/i)?.[1]?.replace(/\D/g, '')
+    || ((guiaFgts || darf) ? extrairCnpj(linhas) : null)
     || null;
   const fornecedor = guiaFgts ? 'FGTS Digital' : darf ? 'Receita Federal do Brasil' : fornecedorEncontrado ?? entidadeProximaAoDocumento(linhas, documento);
   const banco = texto.match(/\b(banco\s+(?:do\s+)?[a-zà-ÿ ]{2,80})\b/i)?.[1]?.trim() || null;
@@ -219,8 +259,11 @@ export const parseBoletoTexto = (textoOriginal: string): BoletoExtraido => {
   const nosso_numero = textoAposRotulo(linhas, /nosso\s+n[úu]mero\s*[:\-]?/i)?.slice(0, 80) || null;
   const valor = moedaBr(valorTexto ?? undefined) ?? linha_digitavel?.valor ?? null;
   const vencimento = escolherVencimento(vencimentoTexto, linha_digitavel);
-  const pagadorEspecial = extrairEntidadePorRotulo(linhas, /(?:nome\s*\/?\s*raz[aã]o\s+social\s+do\s+empregador|raz[aã]o\s+social|nome\s+do\s+pagador)/i);
-  const pagador = extrairPagador(linhas) ?? pagadorEspecial ?? ((guiaFgts || darf) ? entidadeProximaAoDocumento(linhas, documento) : null);
+  const pagadorEspecial = extrairEntidadePorRotulo(linhas, /(?:nome\s*\/?\s*raz[aã]o\s+social\s*(?:do\s+)?empregador|raz[aã]o\s+social|nome\s+do\s+pagador)/i);
+  const empresaPorSufixo = guiaFgts ? extrairEmpresaPorSufixoJuridico(linhas) : null;
+  const pagador = guiaFgts
+    ? pagadorEspecial ?? empresaPorSufixo ?? extrairPagador(linhas) ?? entidadeProximaAoDocumento(linhas, documento)
+    : extrairPagador(linhas) ?? pagadorEspecial ?? (darf ? entidadeProximaAoDocumento(linhas, documento) : null);
   const competencia = extrairCompetencia(linhas, texto);
   const descricao = guiaFgts ? `Guia do FGTS Digital${competencia ? ` · ${competencia}` : ''}`
     : darf ? `DARF DCTFWeb${competencia ? ` · ${competencia}` : ''}`

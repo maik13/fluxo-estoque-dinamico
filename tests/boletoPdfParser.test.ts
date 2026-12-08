@@ -121,6 +121,24 @@ Valor a Recolher 3.198,78`;
     });
   });
 
+  it('mantém a empresa pagadora quando o OCR quebra o rótulo do empregador', () => {
+    const guiaComRotuloQuebrado = `GFD - Guia do FGTS Digital
+CPF CNPJ Empregador
+48.041.996/0001-00
+Nome Razão Social Empregador
+BAMBUSA ARQUITETURA LTDA
+Pagar até 18/12/2026
+Valor a Recolher 3.198,78`;
+
+    expect(parseBoletoTexto(guiaComRotuloQuebrado)).toMatchObject({
+      fornecedor: 'FGTS Digital',
+      documento: '48041996000100',
+      pagador: 'BAMBUSA ARQUITETURA LTDA',
+      valor: 3198.78,
+      vencimento: '2026-12-18',
+    });
+  });
+
   it('lê DARF DCTFWeb com código de arrecadação', () => {
     const darf = `Documento de Arrecadação de Receitas Federais
 CNPJ 48.041.996/0001-00
