@@ -372,7 +372,12 @@ export function calculateFinancialValues({
 
   if (normalizedType === "horista") {
     const valorHora = value;
-    const salarioBase = (minutosNormais / 60) * valorHora;
+    // Para horista toda hora efetivamente trabalhada é remunerada ao valor da
+    // hora normal. A classificação de excedente continua no espelho apenas
+    // para informar/eventualmente aplicar adicional; ela não pode fazer as
+    // horas acima da jornada desaparecerem do pagamento base.
+    const minutosPagaveis = minutosNormais + minutosExtra50 + minutosExtraNoturno + minutosExtra100;
+    const salarioBase = (minutosPagaveis / 60) * valorHora;
     const valorExtra50 = shouldValueOvertime ? (minutosExtra50 / 60) * valorHora * 1.5 : 0;
     const valorExtraNoturno = shouldValueOvertime ? (minutosExtraNoturno / 60) * valorHora * 1.7 : 0;
     const valorExtra100 = shouldValueOvertime ? (minutosExtra100 / 60) * valorHora * 2 : 0;

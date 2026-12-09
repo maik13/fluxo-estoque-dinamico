@@ -63,6 +63,18 @@ const financeiroHoristaAutomatico = calculateFinancialValues({
 });
 assert.ok(resumoDia04.extra50 > 0, "A hora extra do horista deve continuar visível");
 assert.equal(financeiroHoristaAutomatico.valorExtra50, 0, "Horista não recebe adicional financeiro de hora extra");
+assert.equal(Number(financeiroHoristaAutomatico.salarioBase.toFixed(2)), 275.83, "Horista recebe também as horas acima da jornada pelo valor normal");
+
+const financeiroHoristaComExcedente = calculateFinancialValues({
+  contractType: "horista",
+  contractValue: 36,
+  days: [{
+    workedMinutes: 3565, regularMinutes: 2738, missingMinutes: 0, baseMinutes: 480,
+    incomplete: false, extra50: 827, extraNoturno: 0, extra100: 0, extraPJ: 0,
+  }],
+  overtimeGeneratesValue: false,
+});
+assert.equal(Number(financeiroHoristaComExcedente.totalBruto.toFixed(2)), 2139, "59h25 a R$ 36/h deve pagar R$ 2.139,00, sem perder 13h47 excedentes");
 
 const financeiroCltParcial = calculateFinancialValues({
   contractType: "clt",

@@ -664,6 +664,27 @@ function ControlePontoEspelhoConteudo() {
     basePaymentRatio: expectedMonthMinutes > 0 ? pendingExpectedMinutes / expectedMonthMinutes : 0,
   }), [colaboradorData, dayRows, expectedMonthMinutes, paidDates, pendingExpectedMinutes]);
 
+  const calcularValorDoDia = (row: DayRow) => calculateFinancialValues({
+    contractType: colaboradorData?.tipo_contrato,
+    contractValue: colaboradorData?.valor_contrato,
+    salary: colaboradorData?.salario,
+    days: [{ ...row.summary, isSunday: row.isSunday, isHoliday: row.isHoliday }],
+    expectedMonthMinutes,
+    overtimeGeneratesValue: colaboradorData?.hora_extra_gera_valor !== false,
+    basePaymentRatio: expectedMonthMinutes > 0 && !row.isSunday && !row.isHoliday
+      ? Math.max(0, row.expectedMinutes || 0) / expectedMonthMinutes
+      : 0,
+  });
+
+  const dadosDePagamento = (row: DayRow) => {
+    const dayValue = calcularValorDoDia(row);
+    return {
+      valor_diaria: dayValue.salarioBase,
+      valor_adicionais: dayValue.valorExtra50 + dayValue.valorExtraNoturno + dayValue.valorExtra100 + dayValue.valorExtraPJ,
+      valor_total: dayValue.totalBruto,
+    };
+  };
+
   const setDayPaid = async (row: DayRow, checked: boolean) => {
     if (!selectedColaborador || paymentSaving) return;
     setPaymentSaving(true);
@@ -673,23 +694,11 @@ function ControlePontoEspelhoConteudo() {
           .eq("colaborador_id", selectedColaborador).eq("data", row.dateStr);
         if (error) throw error;
       } else {
-        const dayValue = calculateFinancialValues({
-          contractType: colaboradorData?.tipo_contrato,
-          contractValue: colaboradorData?.valor_contrato,
-          salary: colaboradorData?.salario,
-          days: [{ ...row.summary, isSunday: row.isSunday, isHoliday: row.isHoliday }],
-          expectedMonthMinutes,
-          overtimeGeneratesValue: colaboradorData?.hora_extra_gera_valor !== false,
-          basePaymentRatio: expectedMonthMinutes > 0 && !row.isSunday && !row.isHoliday
-            ? Math.max(0, row.expectedMinutes || 0) / expectedMonthMinutes
-            : 0,
-        });
+        const valores = dadosDePagamento(row);
         const { error } = await db.from("rh_ponto_dias_pagos").upsert({
           colaborador_id: selectedColaborador,
           data: row.dateStr,
-          valor_diaria: dayValue.salarioBase,
-          valor_adicionais: dayValue.valorExtra50 + dayValue.valorExtraNoturno + dayValue.valorExtra100 + dayValue.valorExtraPJ,
-          valor_total: dayValue.totalBruto,
+          ...valores,
           pago_em: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         }, { onConflict: "colaborador_id,data" });
@@ -715,22 +724,9 @@ function ControlePontoEspelhoConteudo() {
         if (error) throw error;
       } else {
         const records = payableRows.map((row) => {
-          const dayValue = calculateFinancialValues({
-            contractType: colaboradorData?.tipo_contrato,
-            contractValue: colaboradorData?.valor_contrato,
-            salary: colaboradorData?.salario,
-            days: [{ ...row.summary, isSunday: row.isSunday, isHoliday: row.isHoliday }],
-            expectedMonthMinutes,
-            overtimeGeneratesValue: colaboradorData?.hora_extra_gera_valor !== false,
-            basePaymentRatio: expectedMonthMinutes > 0 && !row.isSunday && !row.isHoliday
-              ? Math.max(0, row.expectedMinutes || 0) / expectedMonthMinutes
-              : 0,
-          });
           return {
             colaborador_id: selectedColaborador, data: row.dateStr,
-            valor_diaria: dayValue.salarioBase,
-            valor_adicionais: dayValue.valorExtra50 + dayValue.valorExtraNoturno + dayValue.valorExtra100 + dayValue.valorExtraPJ,
-            valor_total: dayValue.totalBruto, pago_em: new Date().toISOString(), updated_at: new Date().toISOString(),
+            ...dadosDePagamento(row), pago_em: new Date().toISOString(), updated_at: new Date().toISOString(),
           };
         });
         const { error } = await db.from("rh_ponto_dias_pagos").upsert(records, { onConflict: "colaborador_id,data" });
@@ -741,6 +737,32 @@ function ControlePontoEspelhoConteudo() {
     } catch (error) {
       console.error("Erro ao atualizar pagamentos do mês:", error);
       toast.error("Não foi possível atualizar os pagamentos do mês");
+    } finally {
+      setPaymentSaving(false);
+    }
+  };
+
+  const recalcularDiasPagos = async () => {
+    if (!selectedColaborador || paymentSaving) return;
+    const diasElegiveis = dayRows.filter((row) => paidDates.has(row.dateStr) && !row.summary.incomplete && row.summary.workedMinutes > 0);
+    if (!diasElegiveis.length) {
+      toast.info("Não há dias pagos completos para recalcular neste mês");
+      return;
+    }
+    if (!window.confirm(`Recalcular ${diasElegiveis.length} dia(s) já marcado(s) como pago? O horário de pagamento será preservado; somente os valores serão corrigidos conforme as batidas.`)) return;
+    setPaymentSaving(true);
+    try {
+      const resultados = await Promise.all(diasElegiveis.map((row) => db.from("rh_ponto_dias_pagos").update({
+        ...dadosDePagamento(row),
+        updated_at: new Date().toISOString(),
+      }).eq("colaborador_id", selectedColaborador).eq("data", row.dateStr)));
+      const falha = resultados.find((resultado) => resultado.error)?.error;
+      if (falha) throw falha;
+      await fetchEntriesForMonth();
+      toast.success("Valores dos dias pagos foram recalculados sem alterar a data de pagamento");
+    } catch (error) {
+      console.error("Erro ao recalcular pagamentos do ponto:", error);
+      toast.error("Não foi possível recalcular os valores dos dias pagos");
     } finally {
       setPaymentSaving(false);
     }
@@ -1174,7 +1196,7 @@ function ControlePontoEspelhoConteudo() {
                 <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Valor a pagar pelos dias marcados</p><p className="text-xl font-bold text-green-500">{formatMoney(paidAmount)}</p></div>
                 <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Saldo dos dias desmarcados</p><p className="text-xl font-bold text-amber-500">{formatMoney(pendingFinancial.totalBruto)}</p></div>
               </div>
-              {isGestor && <div className="flex flex-wrap gap-2"><Button size="sm" disabled={paymentSaving || payableRows.length === 0} onClick={() => void setAllPayableDays(true)}>Marcar mês trabalhado como pago</Button><Button size="sm" variant="outline" disabled={paymentSaving || paidDays.length === 0} onClick={() => void setAllPayableDays(false)}>Reabrir pagamentos do mês</Button></div>}
+              {isGestor && <div className="flex flex-wrap gap-2"><Button size="sm" disabled={paymentSaving || payableRows.length === 0} onClick={() => void setAllPayableDays(true)}>Marcar mês trabalhado como pago</Button><Button size="sm" variant="outline" disabled={paymentSaving || paidDays.length === 0} onClick={() => void recalcularDiasPagos()}>Recalcular valores pagos</Button><Button size="sm" variant="outline" disabled={paymentSaving || paidDays.length === 0} onClick={() => void setAllPayableDays(false)}>Reabrir pagamentos do mês</Button></div>}
             </CardContent>
           </Card>
         )}
@@ -1184,9 +1206,9 @@ function ControlePontoEspelhoConteudo() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg"><Wallet className="h-5 w-5" />Valores Financeiros <Badge variant="outline">{contractLabel(colaboradorData.tipo_contrato)}</Badge></CardTitle>
               {normalizeContractType(colaboradorData.tipo_contrato) === "diarista" && <CardDescription>Diária de {formatMoney(colaboradorData.valor_contrato || 0)} · base {formatMinutes(referenceDailyMinutes)} · referência de {formatMoney(diaristHourlyReference)}/h. Horas abaixo da base são proporcionais; somente o excedente recebe adicional.</CardDescription>}
-              {normalizeContractType(colaboradorData.tipo_contrato) === "horista" && <CardDescription>Valor contratado de {formatMoney(colaboradorData.valor_contrato || 0)} por hora, com adicionais calculados separadamente.</CardDescription>}
+              {normalizeContractType(colaboradorData.tipo_contrato) === "horista" && <CardDescription>Valor contratado de {formatMoney(colaboradorData.valor_contrato || 0)} por hora. Toda hora registrada entra no valor-base; os adicionais, quando aplicáveis, são exibidos separadamente.</CardDescription>}
               {isPjContract && <CardDescription>{financial.diasTrabalhados} dia(s) trabalhado(s) × {formatMoney(colaboradorData.valor_contrato || 0)} por diária. Excedentes aparecem somente como Extra PJ, sem detalhamento de adicionais ou desconto de falta.</CardDescription>}
-              {normalizeContractType(colaboradorData.tipo_contrato) === "horista" && <CardDescription>As horas extras são exibidas no espelho, mas este perfil não recebe adicional financeiro de hora extra.</CardDescription>}
+              {normalizeContractType(colaboradorData.tipo_contrato) === "horista" && <CardDescription>As horas acima da jornada permanecem visíveis no espelho e são pagas pelo valor normal da hora. Este perfil não adiciona um prêmio financeiro de hora extra.</CardDescription>}
             </CardHeader>
             <CardContent><div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
               {(isPjContract ? [
