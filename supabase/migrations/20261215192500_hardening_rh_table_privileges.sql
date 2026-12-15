@@ -48,6 +48,20 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
   REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLES FROM authenticated;
 
+
+-- Sequências futuras: anon/PUBLIC não recebem privilégios.
+-- authenticated mantém USAGE e SELECT para inserts com identidade/serial,
+-- mas não recebe UPDATE direto sobre sequências.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE ALL ON SEQUENCES FROM anon, PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
+  REVOKE ALL ON SEQUENCES FROM anon, PUBLIC;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE UPDATE ON SEQUENCES FROM authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
+  REVOKE UPDATE ON SEQUENCES FROM authenticated;
+
 NOTIFY pgrst, 'reload schema';
 
 COMMIT;
