@@ -1,42 +1,53 @@
 # Auditoria de segurança — 17/12/2026
 
-## Escopo desta branch
-Esta branch prepara correções para revisão. Não aplicar automaticamente em produção.
+## Escopo
+Auditoria inicial de políticas RLS, funções SQL, Edge Functions, gatilhos e CI. Alterações em branch de revisão; sem aplicação ao banco ou deploy.
 
-## Corrigido nesta proposta
-- A Edge Function push-notification deixa de conter chave privada VAPID no código.
-- A função passa a exigir JWT válido, confirma o usuário autenticado, verifica participação na conversa e confirma que existe mensagem enviada por esse usuário antes de enviar push.
-- A configuração da função passa a exigir JWT.
-- A RPC de envio de mensagem valida participação na conversa antes de gravar.
-- As políticas de leitura e gravação das conversas/mensagens deixam de aceitar qualquer usuário autenticado e passam a verificar participação.
+## Alterações propostas nesta branch
+- A RPC `send_visualizador_thread_message` valida participação na conversa.
+- As políticas RLS de leitura e escrita das tabelas de conversas/mensagens passam a verificar participação.
+- A Edge Function `push-notification` valida JWT, identidade, participação e a mensagem exata que acionou o trigger.
+- A chave VAPID deixa de estar no código e passa a ser lida de secrets.
+- `verify_jwt` foi configurado como true na configuração local do projeto.
 
-## Segredos obrigatórios antes do deploy
-Configurar no ambiente Supabase da função:
-- VAPID_PUBLIC_KEY
-- VAPID_PRIVATE_KEY
+## Bloqueio importante antes de publicar
+O trigger PostgreSQL `on_message_created_push` chama a Edge Function `push-notification` sem cabeçalho Authorization. Portanto, com `verify_jwt=true`, a chamada do trigger será rejeitada pelo gateway antes de chegar à função. Antes de publicar, escolher e testar uma destas arquiteturas:
+1. fornecer JWT de serviço ao trigger via mecanismo seguro de secret (por exemplo Supabase Vault), sem gravar credencial literal na definição do trigger; ou
+2. manter a verificação JWT do gateway desativada e validar um segredo dedicado no cabeçalho dentro da função, com rotação e armazenamento seguro.
+Não implantar a configuração atual até resolver esse ponto.
 
-A chave privada anteriormente presente no repositório deve ser considerada exposta e rotacionada. Não reutilizar o valor antigo. A rotação e a configuração dos secrets não foram executadas por esta branch.
+## Credenciais privilegiadas em gatilhos
+A inspeção do banco encontrou credencial de serviço literal nas definições de gatilhos que chamam funções HTTP:
+- `viewer_message_threads.notify-new-message`
+- `viewer_thread_messages.dispara-pus`
 
-## Pendente de desenho de autorização
-As seis tabelas abaixo ainda têm políticas de escrita amplas para authenticated:
-- producao_apontamento_anexos
-- producao_apontamento_membros
-- producao_apontamentos
-- producao_materiais_projeto
-- producao_membros
-- producao_tarefas
+Tratar a credencial como exposta. Revogar/rotacionar a chave de serviço correspondente e substituir os valores literais por armazenamento seguro (Vault/secrets), após mapear todas as integrações que dependem dela. Não registrar nem copiar o valor da credencial em issues, logs ou documentação.
+Também revisar o trigger `notify-new-message`, que aponta para a Edge Function `admin-create-user`, confirmando se essa integração é intencional.
 
-Não foram substituídas nesta proposta porque a autorização correta depende da matriz real de permissões e dos fluxos operacionais existentes. Bloquear tudo por padrão poderia impedir apontamentos, conferências, anexos e rotinas de produção legítimas.
+## Políticas amplas ainda pendentes
+A auditoria encontrou permissões amplas em:
+- `producao_apontamento_anexos`
+- `producao_apontamento_membros`
+- `producao_apontamentos`
+- `producao_materiais_projeto`
+- `producao_membros`
+- `producao_tarefas`
+- `project_groups`
+- `solicitacoes` (criação por qualquer autenticado)
 
-## Validação necessária antes da publicação
-1. Aplicar esta migration somente em ambiente de teste.
-2. Testar leitura e envio em conversa própria.
-3. Testar tentativa de leitura/envio em conversa alheia com segundo usuário.
-4. Testar compatibilidade com threads legadas que usem profiles.id.
-5. Configurar e validar as novas chaves VAPID em ambiente de teste.
-6. Testar push nos dois sentidos.
-7. Rodar build e testes automatizados.
-8. Só então revisar PR e decidir publicação.
+Não restringir em massa sem desenhar a matriz de permissões e validar os fluxos do almoxarifado, projetos e produção.
+
+## CI — bloqueio preexistente
+O workflow `Production validation` falhou antes de executar lint/testes porque `npm ci` detectou divergência entre `package.json` e `package-lock.json`: faltam entradas no lockfile para versões dos plugins Lovable `@lovable.dev/vite-plugin-dev-server-bridge` e `@lovable.dev/vite-plugin-hmr-gate`. Corrigir o lockfile em commit separado e reexecutar CI. As variáveis/secrets de teste Supabase também estavam ausentes no job de integração; testes DB/E2E foram ignorados.
+
+## Testes obrigatórios antes da publicação
+1. Corrigir e validar o lockfile com `npm ci`, lint, build e Vitest.
+2. Corrigir a autenticação do trigger push conforme a arquitetura escolhida.
+3. Testar com dois usuários: conversa própria, conversa alheia, envio, recibos, notificações nos dois sentidos.
+4. Validar registros legados com `profiles.id` e `profiles.user_id`.
+5. Rotacionar credenciais privilegiadas e VAPID; configurar secrets; testar push.
+6. Revisar as políticas RLS e o trigger de abertura de conversa.
+7. Só então retirar status de rascunho e considerar merge/deploy.
 
 ## Limites
-Nenhuma migration foi aplicada ao banco. Nenhuma Edge Function foi implantada. Nenhum deploy/merge foi executado.
+Nenhuma migration foi aplicada ao banco. Nenhuma Edge Function foi implantada. Nenhum merge foi realizado. A branch e o PR são propostas de correção, ainda não aprovadas para produção.
