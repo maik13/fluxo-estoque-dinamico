@@ -82,17 +82,23 @@ serve(async (req) => {
       return new Response("Acesso negado à conversa", { status: 403 });
     }
 
+    const messageId = record?.id;
+    if (typeof messageId !== "string" || !messageId) {
+      return new Response("Mensagem inválida", { status: 400 });
+    }
+
+    // Confirma exatamente a mensagem que acionou o trigger, não apenas
+    // alguma mensagem antiga do mesmo remetente na mesma conversa.
     const { data: sentMessage, error: messageError } = await supabase
       .from("viewer_thread_messages")
       .select("id")
+      .eq("id", messageId)
       .eq("thread_id", threadId)
       .eq("sender_id", authenticatedUser.id)
-      .order("created_at", { ascending: false })
-      .limit(1)
       .maybeSingle();
 
     if (messageError || !sentMessage) {
-      return new Response("Nenhuma mensagem enviada por este usuário nesta conversa", { status: 403 });
+      return new Response("Mensagem não autorizada para notificação", { status: 403 });
     }
 
     const targetUserId = [recipientId, createdBy, viewerId]
