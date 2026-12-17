@@ -1,97 +1,152 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import webPush from "npm:web-push"
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import webPush from "npm:web-push";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-// Chaves VAPID geradas pelo Antigravity
-const VAPID_PUBLIC_KEY = "BAJaTusXeN97bOB7m38jSAAgu0kR-VMTk3xEU6Zw0MV6vL1NsQtoPCrbm7qz7hX8q0HTK8bt5QB00DLP5IJt-H4";
-const VAPID_PRIVATE_KEY = "XiH-ixQanmplGnP-Rs8TYkT6jvjSsORL8MZRhf-4Yjc";
 const SUBJECT = "mailto:admin@almoxarifado.com";
-
-webPush.setVapidDetails(SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 
 serve(async (req) => {
   try {
-    const payload = await req.json();
-    
-    const message = payload.record;
-    if (!message) {
-      return new Response("Nenhum registro encontrado", { status: 400 });
+    if (req.method !== "POST") {
+      return new Response("Método não permitido", { status: 405 });
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    // A função exige JWT válido. A identidade nunca é aceita do payload.
+    const authorization = req.headers.get("Authorization");
+    const bearer = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!bearer) return new Response("Não autorizado", { status: 401 });
 
-    const resolveAuthUserId = async (id?: string | null) => {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY");
+    const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY");
+
+    if (!supabaseUrl || !serviceRoleKey || !vapidPublicKey || !vapidPrivateKey) {
+      console.error("Configuração obrigatória ausente na Edge Function push-notification.");
+      return new Response("Serviço de notificação não configurado", { status: 503 });
+    }
+
+    const supabase = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const { data: authData, error: authError } = await supabase.auth.getUser(bearer);
+    const authenticatedUser = authData.user;
+    if (authError || !authenticatedUser) {
+      return new Response("Sessão inválida", { status: 401 });
+    }
+
+    const payload = await req.json();
+    const record = payload?.record;
+    const threadId = record?.thread_id;
+    if (typeof threadId !== "string" || !threadId) {
+      return new Response("Conversa inválida", { status: 400 });
+    }
+
+    // Compatibilidade com registros antigos que guardaram profiles.id.
+    const resolveAuthUserId = async (id: string | null | undefined) => {
       if (!id) return null;
-
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('user_id')
-        .or(`user_id.eq.${id},id.eq.${id}`)
+      const { data: byUserId } = await supabase
+        .from("profiles")
+        .select("user_id")
+        .eq("user_id", id)
         .maybeSingle();
+      if (byUserId?.user_id) return byUserId.user_id;
 
-      return profile?.user_id || id;
+      const { data: byProfileId } = await supabase
+        .from("profiles")
+        .select("user_id")
+        .eq("id", id)
+        .maybeSingle();
+      return byProfileId?.user_id ?? null;
     };
 
-    const { data: thread } = await supabase
-      .from('viewer_message_threads')
-      .select('created_by, recipient_id, viewer_id')
-      .eq('id', message.thread_id)
-      .single();
+    const { data: thread, error: threadError } = await supabase
+      .from("viewer_message_threads")
+      .select("created_by, recipient_id, viewer_id")
+      .eq("id", threadId)
+      .maybeSingle();
 
-    if (!thread) return new Response("Thread nao encontrada", { status: 404 });
-
-    const senderId = await resolveAuthUserId(message.sender_id);
-    const recipientId = await resolveAuthUserId(thread.recipient_id);
-    const createdBy = await resolveAuthUserId(thread.created_by);
-    const viewerId = await resolveAuthUserId(thread.viewer_id);
-    let targetUserId = null;
-
-    if (recipientId && senderId !== recipientId) {
-      targetUserId = recipientId;
-    } else if (createdBy && senderId !== createdBy) {
-      targetUserId = createdBy;
-    } else if (viewerId && senderId !== viewerId) {
-      targetUserId = viewerId;
+    if (threadError || !thread) {
+      return new Response("Conversa não encontrada", { status: 404 });
     }
+
+    const [createdBy, recipientId, viewerId] = await Promise.all([
+      resolveAuthUserId(thread.created_by),
+      resolveAuthUserId(thread.recipient_id),
+      resolveAuthUserId(thread.viewer_id),
+    ]);
+    const participants = new Set([createdBy, recipientId, viewerId].filter(Boolean));
+
+    // Não confia em sender_id enviado pelo navegador; exige participação real.
+    if (!participants.has(authenticatedUser.id)) {
+      return new Response("Acesso negado à conversa", { status: 403 });
+    }
+
+    const { data: sentMessage, error: messageError } = await supabase
+      .from("viewer_thread_messages")
+      .select("id")
+      .eq("thread_id", threadId)
+      .eq("sender_id", authenticatedUser.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (messageError || !sentMessage) {
+      return new Response("Nenhuma mensagem enviada por este usuário nesta conversa", { status: 403 });
+    }
+
+    const targetUserId = [recipientId, createdBy, viewerId]
+      .find((participantId) => participantId && participantId !== authenticatedUser.id);
 
     if (!targetUserId) {
-      return new Response("Nenhum destinatario elegivel", { status: 200 });
+      return new Response(JSON.stringify({ success: true, delivered: 0 }), {
+        headers: { "Content-Type": "application/json" },
+      });
     }
 
-    const { data: subscriptions } = await supabase
-      .from('push_subscriptions')
-      .select('*')
-      .eq('user_id', targetUserId);
+    const { data: subscriptions, error: subscriptionsError } = await supabase
+      .from("push_subscriptions")
+      .select("id, subscription")
+      .eq("user_id", targetUserId);
 
-    if (!subscriptions || subscriptions.length === 0) {
-      return new Response("Usuario nao tem inscricoes push", { status: 200 });
+    if (subscriptionsError) {
+      console.error("Falha ao consultar inscrições push:", subscriptionsError);
+      return new Response("Falha ao consultar inscrições", { status: 500 });
     }
 
+    if (!subscriptions?.length) {
+      return new Response(JSON.stringify({ success: true, delivered: 0 }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    webPush.setVapidDetails(SUBJECT, vapidPublicKey, vapidPrivateKey);
     const notificationPayload = JSON.stringify({
-      title: 'Nova Mensagem',
-      body: 'Voce recebeu uma nova mensagem no almoxarifado.',
-      url: '/'
+      title: "Nova mensagem",
+      body: "Você recebeu uma nova mensagem no almoxarifado.",
+      url: "/",
     });
 
-    const sendPromises = subscriptions.map(async (sub) => {
+    let delivered = 0;
+    await Promise.all(subscriptions.map(async (subscription) => {
       try {
-        await webPush.sendNotification(sub.subscription, notificationPayload);
-      } catch (err: any) {
-        if (err.statusCode === 410 || err.statusCode === 404) {
-          await supabase.from('push_subscriptions').delete().eq('id', sub.id);
+        await webPush.sendNotification(subscription.subscription, notificationPayload);
+        delivered += 1;
+      } catch (error) {
+        const statusCode = (error as { statusCode?: number })?.statusCode;
+        if (statusCode === 404 || statusCode === 410) {
+          await supabase.from("push_subscriptions").delete().eq("id", subscription.id);
         } else {
-          console.error("Erro ao enviar push:", err);
+          console.error("Falha ao enviar notificação push:", error);
         }
       }
+    }));
+
+    return new Response(JSON.stringify({ success: true, delivered }), {
+      headers: { "Content-Type": "application/json" },
     });
-
-    await Promise.all(sendPromises);
-
-    return new Response(JSON.stringify({ success: true }), { headers: { "Content-Type": "application/json" } });
-  } catch (error: any) {
-    console.error("Erro no Edge Function:", error);
-    return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { "Content-Type": "application/json" } });
+  } catch (error) {
+    console.error("Erro na Edge Function push-notification:", error);
+    return new Response("Erro interno ao processar notificação", { status: 500 });
   }
-})
+});
