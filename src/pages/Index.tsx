@@ -62,6 +62,7 @@ const ModuloIntegradoFallback = () => (
 );
 
 const Index = () => {
+  const [etapaFotos, setEtapaFotos] = useState<'inicio' | 'gerencial' | 'bi' | 'imagens'>('inicio');
   const [tabAtiva, setTabAtiva] = useState('visao-geral');
   const [abrirAlertasBoletosToken, setAbrirAlertasBoletosToken] = useState(0);
   const [boletosAlertasCount, setBoletosAlertasCount] = useState(0);
@@ -171,26 +172,7 @@ const Index = () => {
     return <PrimeiroAcessoSenha />;
   }
 
-  if (session?.user.email?.trim().toLowerCase() === 'contato@rharleno.com.br') {
-    return (
-      <main className="min-h-screen bg-background p-4 md:p-6">
-        <div className="mb-4 flex justify-end">
-          <Button variant="outline" size="sm" onClick={signOut}>
-            <LogOut className="mr-2 h-4 w-4" /> Sair
-          </Button>
-        </div>
-        {loading || loadingPermissoes ? (
-          <ModuloIntegradoFallback />
-        ) : canViewBIProducao() ? (
-          <Suspense fallback={<ModuloIntegradoFallback />}>
-            <CalendarioFotosProducao filtros={{}} />
-          </Suspense>
-        ) : (
-          <p role="alert">Sua conta está sem acesso às imagens de produção.</p>
-        )}
-      </main>
-    );
-  }
+  const somenteFotos = session?.user.email?.trim().toLowerCase() === 'contato@rharleno.com.br';
 
   return (
     <EstoqueProvider>
@@ -226,8 +208,8 @@ const Index = () => {
             </div>
 
             <div className="flex items-center gap-2 flex-shrink-0">
-              <SeletorEstoque />
-              <CentralNotificacoes
+              {!somenteFotos && <SeletorEstoque />}
+              {!somenteFotos && <CentralNotificacoes
                 mostrarBoletos={showBoletos}
                 solicitacoesMaterial={solicitacoesPendentesCount}
                 solicitacoesCotacao={solicitacoesCotacaoPendentesCount}
@@ -237,7 +219,7 @@ const Index = () => {
                 onAbrirSolicitacoes={() => setTabAtiva('menu')}
                 onAbrirCotacoes={() => setTabAtiva('cotacoes')}
                 onAbrirMensagens={() => setTabAtiva('mensagens')}
-              />
+              />}
               {session?.user?.email && (
                 <span className="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/60 border border-border rounded-lg px-3 py-1.5">
                   <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" />
@@ -257,7 +239,38 @@ const Index = () => {
           </div>
         </div>
 
-        {(() => {
+        {somenteFotos ? (
+          <div className="lg:flex">
+            <aside className="border-b p-4 lg:min-h-[calc(100vh-65px)] lg:w-72 lg:border-b-0 lg:border-r">
+              <Button variant={etapaFotos === 'inicio' ? 'ghost' : 'secondary'} className="w-full justify-start" onClick={() => setEtapaFotos('gerencial')}>
+                <BarChart3 className="mr-2 h-4 w-4" /> Gerencial
+              </Button>
+            </aside>
+            <main className="min-w-0 flex-1 space-y-5 p-4 lg:p-6">
+              {loading || loadingPermissoes ? <ModuloIntegradoFallback /> : !canViewBIProducao() ? (
+                <p role="alert">Sua conta está sem acesso às imagens de produção.</p>
+              ) : (
+                <>
+                  <nav aria-label="Localização" className="flex flex-wrap items-center gap-2 text-sm">
+                    <Button variant="link" size="sm" onClick={() => setEtapaFotos('gerencial')}>Gerencial</Button>
+                    {(etapaFotos === 'bi' || etapaFotos === 'imagens') && (
+                      <><span aria-hidden="true">/</span><Button variant="link" size="sm" onClick={() => setEtapaFotos('bi')}>BI Produção</Button></>
+                    )}
+                    {etapaFotos === 'imagens' && <span aria-current="page">/ Imagens de OP</span>}
+                  </nav>
+                  {etapaFotos === 'inicio' && <h2 className="text-xl font-semibold">Bem-vindo ao Fluxo de Estoque</h2>}
+                  {etapaFotos === 'gerencial' && <Button variant="outline" onClick={() => setEtapaFotos('bi')}><Factory className="mr-2 h-4 w-4" />BI Produção</Button>}
+                  {etapaFotos === 'bi' && <Button variant="outline" onClick={() => setEtapaFotos('imagens')}>Imagens de OP</Button>}
+                  {etapaFotos === 'imagens' && (
+                    <Suspense fallback={<ModuloIntegradoFallback />}>
+                      <CalendarioFotosProducao filtros={{}} />
+                    </Suspense>
+                  )}
+                </>
+              )}
+            </main>
+          </div>
+        ) : (() => {
           const showEstoque = canManageStock();
           const showMovimentacoes = canManageStock();
           const podeGerenciarConfiguracoes = isGestor() || canManageSettings();
