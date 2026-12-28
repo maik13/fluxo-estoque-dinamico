@@ -42,6 +42,12 @@ const Planejamento2Integrado = lazy(() =>
     default: module.Planejamento2Integrado,
   })),
 );
+const CalendarioFotosProducao = lazy(() =>
+  import('@/components/producao/CalendarioFotosProducao').then((module) => ({
+    default: module.CalendarioFotosProducao,
+  })),
+);
+
 const ImagensOPIntegrado = lazy(() =>
   import('@/components/integracoes/ImagensOPIntegrado').then((module) => ({
     default: module.ImagensOPIntegrado,
@@ -163,6 +169,27 @@ const Index = () => {
 
   if (!loading && session && !loadingPermissoes && userProfile?.deve_trocar_senha) {
     return <PrimeiroAcessoSenha />;
+  }
+
+  if (session?.user.email?.trim().toLowerCase() === 'contato@rharleno.com.br') {
+    return (
+      <main className="min-h-screen bg-background p-4 md:p-6">
+        <div className="mb-4 flex justify-end">
+          <Button variant="outline" size="sm" onClick={signOut}>
+            <LogOut className="mr-2 h-4 w-4" /> Sair
+          </Button>
+        </div>
+        {loading || loadingPermissoes ? (
+          <ModuloIntegradoFallback />
+        ) : canViewBIProducao() ? (
+          <Suspense fallback={<ModuloIntegradoFallback />}>
+            <CalendarioFotosProducao filtros={{}} />
+          </Suspense>
+        ) : (
+          <p role="alert">Sua conta está sem acesso às imagens de produção.</p>
+        )}
+      </main>
+    );
   }
 
   return (
