@@ -25,6 +25,7 @@ interface FotoCalendario {
 
 interface CalendarioFotosProducaoProps {
   filtros: FiltrosProducaoGerencial;
+  somenteFotos?: boolean;
 }
 
 const inicioMes = (data: Date) => new Date(data.getFullYear(), data.getMonth(), 1);
@@ -59,7 +60,7 @@ const MiniaturaFoto = ({
   );
 };
 
-export const CalendarioFotosProducao = ({ filtros }: CalendarioFotosProducaoProps) => {
+export const CalendarioFotosProducao = ({ filtros, somenteFotos = false }: CalendarioFotosProducaoProps) => {
   const [mesAtual, setMesAtual] = useState(() => inicioMes(new Date()));
   const [erroFotos, setErroFotos] = useState(false);
   const [fotos, setFotos] = useState<FotoCalendario[]>([]);
@@ -73,6 +74,20 @@ export const CalendarioFotosProducao = ({ filtros }: CalendarioFotosProducaoProp
       setErroFotos(false);
       const inicio = chaveData(inicioMes(mesAtual));
       const fim = chaveData(fimMes(mesAtual));
+      if (somenteFotos) {
+        type FotoRestrita = { id: string; file_path: string; file_name: string; data: string };
+        const { data, error } = await (supabase as any).rpc('listar_fotos_bi_restrito', {
+          p_inicio: inicio,
+          p_fim: fim,
+        });
+        if (error) throw error;
+        if (ativo) setFotos(((data ?? []) as FotoRestrita[]).map((foto) => ({
+          anexo: { id: foto.id, file_path: foto.file_path, file_name: foto.file_name } as ProducaoApontamentoAnexo,
+          apontamento: { data: foto.data } as ProducaoApontamento,
+          membros: [],
+        })));
+        return;
+      }
       let consulta = supabase
         .from('producao_apontamentos')
         .select('*')
@@ -176,7 +191,7 @@ export const CalendarioFotosProducao = ({ filtros }: CalendarioFotosProducaoProp
       data.setDate(inicioGrade.getDate() + indice);
       return data;
     });
-  }, [mesAtual]);
+  }, [mesAtual, somenteFotos]);
 
   const fotosPorDia = useMemo(
     () =>
