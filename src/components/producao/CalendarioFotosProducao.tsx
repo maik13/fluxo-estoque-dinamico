@@ -61,6 +61,7 @@ const MiniaturaFoto = ({
 
 export const CalendarioFotosProducao = ({ filtros }: CalendarioFotosProducaoProps) => {
   const [mesAtual, setMesAtual] = useState(() => inicioMes(new Date()));
+  const [erroFotos, setErroFotos] = useState(false);
   const [fotos, setFotos] = useState<FotoCalendario[]>([]);
   const [diaSelecionado, setDiaSelecionado] = useState<string | null>(null);
   const { obterUrlAnexo, baixarAnexo } = useProducaoAnexos();
@@ -69,6 +70,7 @@ export const CalendarioFotosProducao = ({ filtros }: CalendarioFotosProducaoProp
     let ativo = true;
 
     const carregar = async () => {
+      setErroFotos(false);
       const inicio = chaveData(inicioMes(mesAtual));
       const fim = chaveData(fimMes(mesAtual));
       let consulta = supabase
@@ -152,7 +154,10 @@ export const CalendarioFotosProducao = ({ filtros }: CalendarioFotosProducaoProp
     };
 
     void carregar().catch(() => {
-      if (ativo) setFotos([]);
+      if (ativo) {
+        setFotos([]);
+        setErroFotos(true);
+      }
     });
 
     return () => {
@@ -207,6 +212,7 @@ export const CalendarioFotosProducao = ({ filtros }: CalendarioFotosProducaoProp
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
+        {erroFotos && <p role="alert" className="text-sm text-destructive">Não foi possível carregar as fotos deste mês. Tente novamente mais tarde.</p>}
         <p className="text-center text-lg font-semibold">
           {mesAtual.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
         </p>
