@@ -294,6 +294,7 @@ export const CalendarioFotosProducao = ({ filtros, somenteFotos = false }: Calen
                 <div className="mb-3 aspect-video overflow-hidden rounded-md border bg-muted/20">
                   <MiniaturaFoto anexo={foto.anexo} obterUrl={obterUrlAnexo} />
                 </div>
+                {!somenteFotos && <>
                 <p className="text-sm font-medium">{foto.local?.nome ?? 'Projeto não encontrado'}</p>
                 <p className="text-xs text-muted-foreground">{foto.tarefa?.nome ?? 'Tarefa não encontrada'}</p>
                 <p className="text-xs text-muted-foreground">
@@ -302,8 +303,9 @@ export const CalendarioFotosProducao = ({ filtros, somenteFotos = false }: Calen
                 <p className="text-xs text-muted-foreground">
                   {foto.membros.map((membro) => membro.nome_snapshot).join(', ') || 'Sem membros'}
                 </p>
+                </>}
                 <p className="mt-2 truncate text-xs">{foto.anexo.file_name}</p>
-                <div className="mt-3 flex gap-2">
+                {!somenteFotos && <div className="mt-3 flex gap-2">
                   <Button type="button" size="sm" variant="outline" onClick={() => void baixarAnexo(foto.anexo)}>
                     <Download className="mr-2 h-4 w-4" />
                     Baixar
@@ -311,7 +313,7 @@ export const CalendarioFotosProducao = ({ filtros, somenteFotos = false }: Calen
                   <Button type="button" size="sm" variant="outline" onClick={() => window.dispatchEvent(new CustomEvent('producao-historico-detalhes', { detail: foto.apontamento.id }))}>
                     Ver detalhes
                   </Button>
-                </div>
+                </div>}
               </div>
             ))}
           </div>
